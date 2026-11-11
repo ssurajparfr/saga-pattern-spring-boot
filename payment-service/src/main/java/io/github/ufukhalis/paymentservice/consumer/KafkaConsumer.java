@@ -45,9 +45,14 @@ public class KafkaConsumer {
                 }
                 if (Set.of("orderId", "userId", "productId", "productCount", "productPrice", "orderStatus", "sourceService").contains(name)) {
                     if (!fields.add(name) || token == JsonToken.VALUE_NULL) invalid = true;
-                    if ("productPrice".equals(name) &&
-                            (!(token == JsonToken.VALUE_NUMBER_INT || token == JsonToken.VALUE_NUMBER_FLOAT) || !PriceRules.valid(parser.getDecimalValue())))
+                    if ("productPrice".equals(name)) {
+                        if (!(token == JsonToken.VALUE_NUMBER_INT || token == JsonToken.VALUE_NUMBER_FLOAT) || !PriceRules.valid(parser.getDecimalValue())) invalid = true;
+                    } else if ("productCount".equals(name)) {
+                        if (token != JsonToken.VALUE_NUMBER_INT) invalid = true;
+                        else parser.getIntValue();
+                    } else if (token != JsonToken.VALUE_STRING) {
                         invalid = true;
+                    }
                 }
                 parser.skipChildren();
             }

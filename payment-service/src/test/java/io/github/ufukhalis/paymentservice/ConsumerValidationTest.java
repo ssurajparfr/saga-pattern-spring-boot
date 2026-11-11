@@ -14,6 +14,11 @@ class ConsumerValidationTest {
         consumer.onOrderEventReceived(valid);
         verify(service).reservePayment(any());
         clearInvocations(service);
+        for (String count : new String[]{"0", "-1", "2147483647", "-2147483648"}) {
+            consumer.onOrderEventReceived(valid.replace("\"productCount\":1", "\"productCount\":" + count));
+        }
+        verify(service, times(4)).reservePayment(any());
+        clearInvocations(service);
         for (String invalid : new String[]{"{", valid.replace("\"productCount\":1,", ""), valid.replace("\"productCount\":1", "\"productCount\":null"), valid.replace("0.10", "0"), valid.replace("0.10", "1.000"), valid.replace("0.10", "1e1000000000"), valid.replace("0.10", "1e-1000000000")}) {
             consumer.onOrderEventReceived(invalid);
         }
@@ -26,6 +31,22 @@ class ConsumerValidationTest {
                 object.putNull(field);
                 consumer.onOrderEventReceived(mapper.writeValueAsString(object));
             } catch (Exception e) { throw new AssertionError(e); }
+        }
+        for (String value : new String[]{"1.9", "\"\"", "\"1\"", "true", "2147483648", "-2147483649", "{}", "[]"}) {
+            consumer.onOrderEventReceived(valid.replace("\"productCount\":1", "\"productCount\":" + value));
+        }
+        for (String field : new String[]{"orderId", "userId", "productId", "orderStatus", "sourceService"}) {
+            try {
+                var mapper = new ObjectMapper();
+                for (String value : new String[]{"1", "true", "{}", "[]"}) {
+                    var object = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(valid);
+                    object.set(field, mapper.readTree(value));
+                    consumer.onOrderEventReceived(mapper.writeValueAsString(object));
+                }
+            } catch (Exception e) { throw new AssertionError(e); }
+        }
+        for (String value : new String[]{"\"0.10\"", "true", "{}", "[]"}) {
+            consumer.onOrderEventReceived(valid.replace("0.10", value));
         }
         verifyNoInteractions(service);
     }
