@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.IntStream;
@@ -29,7 +30,7 @@ public class PaymentService {
     @PostConstruct
     public void initUsers() {
         IntStream.range(0, 10).forEach(i -> {
-            User user = new User(Integer.toString(i), i + "-name", 100.0, 0.0);
+            User user = new User(Integer.toString(i), i + "-name", new BigDecimal("100.00"), BigDecimal.ZERO);
             logger.info("User created {}", user);
             userDB.put(user.getId(), user);
         });
@@ -41,10 +42,10 @@ public class PaymentService {
             throw new IllegalArgumentException("Unknown user " + order.getUserId());
         }
 
-        if (order.getProductPrice() <= user.getAvailableAmount()) {
+        if (order.getProductPrice().compareTo(user.getAvailableAmount()) <= 0) {
             order.setOrderStatus("ACCEPT");
-            user.setReservedAmount(user.getReservedAmount() + order.getProductPrice());
-            user.setAvailableAmount(user.getAvailableAmount() - order.getProductPrice());
+            user.setReservedAmount(user.getReservedAmount().add(order.getProductPrice()));
+            user.setAvailableAmount(user.getAvailableAmount().subtract(order.getProductPrice()));
             logger.info("Payment accepted {}", user);
         } else {
             order.setOrderStatus("REJECT");
@@ -63,12 +64,12 @@ public class PaymentService {
         }
 
         if ("COMPLETED".equals(order.getOrderStatus())) {
-            user.setReservedAmount(user.getReservedAmount() - order.getProductPrice());
+            user.setReservedAmount(user.getReservedAmount().subtract(order.getProductPrice()));
             logger.info("Order completed for payment {}", user);
         } else if ("ROLLBACK".equals(order.getOrderStatus())) {
-            if (user.getReservedAmount() != 0.0) {
-                user.setReservedAmount(user.getReservedAmount() - order.getProductPrice());
-                user.setAvailableAmount(user.getAvailableAmount() + order.getProductPrice());
+            if (user.getReservedAmount().signum() != 0) {
+                user.setReservedAmount(user.getReservedAmount().subtract(order.getProductPrice()));
+                user.setAvailableAmount(user.getAvailableAmount().add(order.getProductPrice()));
             } else {
                 logger.info("No need to roll back reserved amount {}", user);
             }
