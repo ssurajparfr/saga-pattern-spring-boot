@@ -10,6 +10,9 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
 
 @Component
 public class KafkaConsumer {
@@ -17,6 +20,8 @@ public class KafkaConsumer {
     private final KafkaTemplate<String, String> template;
     private final OrderRepository orderRepository;
     private final ObjectMapper objectMapper;
+    private final Map<String, Map<String, String>> responses = new HashMap<>();
+    private static final Set<String> PARTICIPANTS = Set.of("inventory-service", "payment-service");
 
     public KafkaConsumer(KafkaTemplate<String, String> template, OrderRepository orderRepository,
                          ObjectMapper objectMapper) {
@@ -26,37 +31,43 @@ public class KafkaConsumer {
     }
 
     @KafkaListener(id = "payment", topics = "order-result-topic", groupId = "order-service")
-    public void onOrderResultEventReceived(String message) {
+    public synchronized void onOrderResultEventReceived(String message) {
         OrderDTO order = fromJson(message);
         logger.info("Order result received {}", order);
 
-        if ("REJECT".equals(order.getOrderStatus())) {
+        String status = order.getOrderStatus();
+        String source = order.getSourceService();
+        if (!("ACCEPT".equals(status) || "REJECT".equals(status))
+                || source == null || !PARTICIPANTS.contains(source) || order.getOrderId() == null) {
+            return;
+        }
+        OrderDTO current = orderRepository.findById(order.getOrderId());
+        if (current == null || !("NEW".equals(current.getOrderStatus())
+                || "WAITING".equals(current.getOrderStatus()))) {
+            return;
+        }
+        Map<String, String> recorded = responses.computeIfAbsent(order.getOrderId(), key -> new HashMap<>());
+        if (recorded.putIfAbsent(source, status) != null) {
+            return;
+        }
+        if ("REJECT".equals(status)) {
             order.setOrderStatus("ROLLBACK");
-            String newMessage = toJson(order);
+            String result = toJson(order);
             order.setOrderStatus("CANCELLED");
             orderRepository.save(order);
-            template.send("order-topic", order.getOrderId(), newMessage);
-            logger.info("Order will be cancelled {}", order);
-        } else if ("ACCEPT".equals(order.getOrderStatus())) {
-            OrderDTO currentOrder = orderRepository.findById(order.getOrderId());
-            if (currentOrder == null) {
-                logger.warn("Ignoring result for unknown order {}", order.getOrderId());
-                return;
-            }
-
-            if ("NEW".equals(currentOrder.getOrderStatus())) {
-                order.setOrderStatus("WAITING");
-                orderRepository.save(order);
-                logger.info("Order is waiting {}", order);
-            } else if ("WAITING".equals(currentOrder.getOrderStatus())) {
-                order.setOrderStatus("COMPLETED");
-                orderRepository.save(order);
-                template.send("order-topic", order.getOrderId(), toJson(order));
-                logger.info("Order is completed {}", order);
-            } else {
-                logger.info("Order cancelled {}", order);
-            }
+            template.send("order-topic", order.getOrderId(), result);
+        } else if (recorded.size() == PARTICIPANTS.size()) {
+            order.setOrderStatus("COMPLETED");
+            orderRepository.save(order);
+            template.send("order-topic", order.getOrderId(), toJson(order));
+        } else {
+            order.setOrderStatus("WAITING");
+            orderRepository.save(order);
         }
+    }
+
+    public synchronized Map<String, String> responsesFor(String orderId) {
+        return Map.copyOf(responses.getOrDefault(orderId, Map.of()));
     }
 
     private OrderDTO fromJson(String message) {
