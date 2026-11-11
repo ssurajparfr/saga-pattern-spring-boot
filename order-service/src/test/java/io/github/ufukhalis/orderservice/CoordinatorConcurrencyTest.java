@@ -1,0 +1,70 @@
+package io.github.ufukhalis.orderservice;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.ufukhalis.orderservice.consumer.KafkaConsumer;
+import io.github.ufukhalis.orderservice.model.OrderDTO;
+import io.github.ufukhalis.orderservice.repository.OrderRepository;
+import org.junit.jupiter.api.Test;
+import org.springframework.kafka.core.KafkaTemplate;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.*;
+
+class CoordinatorConcurrencyTest {
+    @Test
+    void simultaneousResultsHaveOneTerminalDecision() throws Exception {
+        OrderRepository repository = new OrderRepository();
+        @SuppressWarnings("unchecked") KafkaTemplate<String, String> template = mock(KafkaTemplate.class);
+        ObjectMapper mapper = new ObjectMapper();
+        KafkaConsumer consumer = new KafkaConsumer(template, repository, mapper);
+        repository.save(order("NEW", "order-service"));
+        String inventory = mapper.writeValueAsString(order("ACCEPT", "inventory-service"));
+        String payment = mapper.writeValueAsString(order("ACCEPT", "payment-service"));
+        race(consumer, inventory, inventory);
+        assertThat(repository.findById("id").getOrderStatus()).isEqualTo("WAITING");
+        assertThat(consumer.responsesFor("id")).isEqualTo(Map.of("inventory-service", "ACCEPT"));
+        verify(template, never()).send(anyString(), anyString(), anyString());
+        race(consumer, payment, payment);
+        assertThat(repository.findById("id").getOrderStatus()).isEqualTo("COMPLETED");
+        assertThat(consumer.responsesFor("id")).hasSize(2);
+        verify(template, times(1)).send(eq("order-topic"), eq("id"), anyString());
+    }
+
+    private static OrderDTO order(String status, String source) {
+        return new OrderDTO("id", "user", "product", 1, new BigDecimal("10.00"), status, source);
+    }
+
+    private static void race(KafkaConsumer consumer, String first, String second) throws Exception {
+        var executor = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            List<Future<?>> tasks = List.of(executor.submit(() -> deliver(consumer, first, ready, start)),
+                    executor.submit(() -> deliver(consumer, second, ready, start)));
+            ready.await();
+            start.countDown();
+            for (Future<?> task : tasks) task.get();
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private static void deliver(KafkaConsumer consumer, String message, CountDownLatch ready, CountDownLatch start) {
+        ready.countDown();
+        try {
+            start.await();
+            consumer.onOrderResultEventReceived(message);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+}
