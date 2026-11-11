@@ -23,11 +23,11 @@ In the project, we didn't use any DB technology, we just stored the data in the 
 We can define the flow of the request like below(A sequence diagram would be better here but for now, we will just put items).
 
 1. Create an order request via Swagger UI -> http://localhost:8081/swagger-ui/index.html?configUrl=/v3/api-docs/swagger-config#/order-controller/createOrder
-> Note: userId and productId values can be 0-9, because, in the services, we are generating some dummy data.
+> Note: userId and productId values can be 0-9, because, in the services, we are generating some dummy data. Current orders can be listed with `GET /v1/order` (also via Swagger UI).
 
 2. Once request has been placed then it will produce an event to `order-topic`.
 3. `payment-service` and `inventory-service` listen that `order-topic` and based on the `order-status`(also for other conditions, like checking stock and checking user money), they try to process that event and produce the results with new status to `order-result-topic`.
-4. `order-service` listens the `order-result-topic` and it decides the final result based on the status from those events(if everything is okay then it produces `COMPLETED` otherwise `ROLLBACK`).
+4. `order-service` listens the `order-result-topic` and it decides the final result based on the status from those events(if everything is okay then it produces `COMPLETED` otherwise `ROLLBACK`). In both cases the final event is published back onto `order-topic` (keyed by `orderId`) so the participants can confirm their reservation or release it.
 > Note: You may think that since `order-service` listens the `order-result-topic` and what if one of the other services sends `ACCEPT` and other with `REJECT` status. So, the `order-service` consumes that topic one by one and other services produces the event to that topic with `orderId` and this will guarantee that they will be in same partition always. You can check the implementation details.
 5. Then `payment-service` and `inventory-service` will complete the process based on the new event with new status from the `order-service`.
 
