@@ -8,12 +8,11 @@ Saga-pattern demo: three Spring Boot microservices coordinated via Kafka.
 inventory-service/   independent Maven Spring Boot project (Java 21)
 order-service/       independent Maven Spring Boot project (Java 21)
 payment-service/     independent Maven Spring Boot project (Java 21)
-run.sh               local orchestration script (Kafka port-forward + all services)
 ```
 
 There is **no root POM** — each service is built and tested independently.
-Each service has its own Maven wrapper (`mvnw`); Java 21 is required
-(default JDK on this machine; `run.sh` also pins `JAVA_HOME` to Java 21).
+Each service has its own Maven wrapper (`mvnw`); Java 21 is the default JDK
+on this machine.
 
 ## Build & test
 

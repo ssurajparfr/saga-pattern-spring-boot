@@ -33,23 +33,25 @@ We can define the flow of the request like below(A sequence diagram would be bet
 
 ### Run locally against Strimzi Kafka
 
-The services are Java 21 / Spring Boot 3.5 applications. `./run.sh` compiles
-and tests all three services, opens a port-forward to the existing Strimzi
-broker in the `kafka` namespace, and runs the services as local Java processes.
-The script maps the broker's advertised Kubernetes hostname to localhost in
-`/etc/hosts` for the duration of the run; macOS will prompt for administrator
-authorization to add and remove that temporary hosts entry. It requires Java
-21, Maven, `kubectl`, and `sudo`.
-
-The services use the Strimzi plain listener through `localhost:9092`; no Kafka
-or ZooKeeper broker is started by this project. Docker, Docker Compose, Kind
-image builds, and application deployment to Kubernetes are not used.
-
-Start the application:
+The services are Java 21 / Spring Boot 3.5 applications. Build and test each
+service independently (there is no root POM):
 
 ```sh
-./run.sh
+cd inventory-service && ./mvnw -q test
+cd order-service && ./mvnw -q test
+cd payment-service && ./mvnw -q test
 ```
 
-The order API is at http://localhost:8081/swagger-ui/index.html. Press Ctrl-C
-to stop the services and the Kafka port-forward.
+The services connect to a Kafka broker at `kafka-host:31090` (see each
+service's `application.properties`), overridable with
+`SPRING_KAFKA_BOOTSTRAP_SERVERS`. Provide that connectivity yourself — e.g.
+port-forward to your Strimzi broker and map the broker's advertised Kubernetes
+hostname in `/etc/hosts`. No Kafka or ZooKeeper broker is started by this
+project, and Docker, Docker Compose, Kind image builds, and application
+deployment to Kubernetes are not used.
+
+Start each service from its own directory:
+
+```sh
+./mvnw spring-boot:run
+```
