@@ -35,3 +35,10 @@ them self-contained and deterministic).
 - Configuration lives in each service's `src/main/resources/application.properties`.
 - Do not commit build output (`target/` is gitignored) or IDE files.
 - Never push; factory jobs merge through the hub's merge gate.
+
+## Price input contract
+
+Prices are JSON numbers from 0.01 through 9999999999.99 inclusive, with parsed
+scale at most two. Inputs are never rounded. Invalid order prices return HTTP
+400 without saving or publishing; participants reject malformed, incomplete,
+or invalid-price events without state changes or result publication.

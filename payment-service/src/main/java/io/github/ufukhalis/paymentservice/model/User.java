@@ -1,12 +1,14 @@
 package io.github.ufukhalis.paymentservice.model;
 
+import java.math.BigDecimal;
+
 public class User {
     private final String id;
     private final String name;
-    private double availableAmount;
-    private double reservedAmount;
+    private BigDecimal availableAmount;
+    private BigDecimal reservedAmount;
 
-    public User(String id, String name, double availableAmount, double reservedAmount) {
+    public User(String id, String name, BigDecimal availableAmount, BigDecimal reservedAmount) {
         this.id = id;
         this.name = name;
         this.availableAmount = availableAmount;
@@ -15,8 +17,8 @@ public class User {
 
     public String getId() { return id; }
     public String getName() { return name; }
-    public double getAvailableAmount() { return availableAmount; }
-    public void setAvailableAmount(double availableAmount) { this.availableAmount = availableAmount; }
-    public double getReservedAmount() { return reservedAmount; }
-    public void setReservedAmount(double reservedAmount) { this.reservedAmount = reservedAmount; }
+    public BigDecimal getAvailableAmount() { return availableAmount; }
+    public void setAvailableAmount(BigDecimal availableAmount) { this.availableAmount = availableAmount; }
+    public BigDecimal getReservedAmount() { return reservedAmount; }
+    public void setReservedAmount(BigDecimal reservedAmount) { this.reservedAmount = reservedAmount; }
 }
