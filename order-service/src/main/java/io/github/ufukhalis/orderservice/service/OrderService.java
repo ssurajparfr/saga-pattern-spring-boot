@@ -1,0 +1,49 @@
+package io.github.ufukhalis.orderservice.service;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.ufukhalis.orderservice.model.CreateOrderRequest;
+import io.github.ufukhalis.orderservice.model.OrderDTO;
+import io.github.ufukhalis.orderservice.repository.OrderRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.UUID;
+
+@Service
+public class OrderService {
+    private static final Logger logger = LoggerFactory.getLogger(OrderService.class);
+    private final OrderRepository orderRepository;
+    private final KafkaTemplate<String, String> template;
+    private final ObjectMapper objectMapper;
+
+    public OrderService(OrderRepository orderRepository, KafkaTemplate<String, String> template,
+                        ObjectMapper objectMapper) {
+        this.orderRepository = orderRepository;
+        this.template = template;
+        this.objectMapper = objectMapper;
+    }
+
+    public void createOrder(CreateOrderRequest request) {
+        OrderDTO order = new OrderDTO(UUID.randomUUID().toString(), request.userId(), request.productId(),
+                request.productCount(), request.productPrice(), "NEW", "order-service");
+        orderRepository.save(order);
+        template.send("order-topic", order.getOrderId(), toJson(order));
+        logger.info("Order created {}", order);
+    }
+
+    public List<OrderDTO> getOrders() {
+        return orderRepository.findAll();
+    }
+
+    private String toJson(OrderDTO order) {
+        try {
+            return objectMapper.writeValueAsString(order);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Could not serialize order " + order.getOrderId(), e);
+        }
+    }
+}
