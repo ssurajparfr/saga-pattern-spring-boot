@@ -24,10 +24,13 @@ cd order-service && ./mvnw -q test
 cd payment-service && ./mvnw -q test
 ```
 
+The order-service suite uses an embedded Kafka broker to characterize the real
+coordinator with simulated participant events; it does not test real reservations.
+No external Kafka broker is required.
+
 These three commands are the registered factory `test_commands` for the
 `saga` alias and run on every review round. They require no running Kafka
-(the test contexts are mocked/sliced; changes to test wiring should keep
-them self-contained and deterministic).
+(test wiring should remain self-contained and deterministic).
 
 ## Conventions
 
