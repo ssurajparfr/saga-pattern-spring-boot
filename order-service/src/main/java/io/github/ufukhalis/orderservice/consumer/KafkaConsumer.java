@@ -52,8 +52,8 @@ public class KafkaConsumer {
                 || "WAITING".equals(current.getOrderStatus()))) {
             return;
         }
-        Map<String, String> recorded = responses.computeIfAbsent(order.getOrderId(), key -> new HashMap<>());
-        if (recorded.putIfAbsent(source, status) != null) {
+        Map<String, String> recorded = responses.getOrDefault(order.getOrderId(), Map.of());
+        if (recorded.containsKey(source)) {
             return;
         }
         if ("REJECT".equals(status)) {
@@ -61,14 +61,17 @@ public class KafkaConsumer {
             String result = toJson(order);
             order.setOrderStatus("CANCELLED");
             orderRepository.save(order);
+            responses.computeIfAbsent(order.getOrderId(), key -> new HashMap<>()).put(source, status);
             template.send("order-topic", order.getOrderId(), result);
-        } else if (recorded.size() == PARTICIPANTS.size()) {
+        } else if (recorded.size() + 1 == PARTICIPANTS.size()) {
             order.setOrderStatus("COMPLETED");
             orderRepository.save(order);
+            responses.computeIfAbsent(order.getOrderId(), key -> new HashMap<>()).put(source, status);
             template.send("order-topic", order.getOrderId(), toJson(order));
         } else {
             order.setOrderStatus("WAITING");
             orderRepository.save(order);
+            responses.computeIfAbsent(order.getOrderId(), key -> new HashMap<>()).put(source, status);
         }
     }
 
