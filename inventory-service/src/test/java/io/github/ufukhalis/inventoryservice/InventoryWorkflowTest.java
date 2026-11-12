@@ -2,37 +2,41 @@ package io.github.ufukhalis.inventoryservice;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.ufukhalis.inventoryservice.consumer.KafkaConsumer;
-import io.github.ufukhalis.inventoryservice.model.Inventory;
+import io.github.ufukhalis.inventoryservice.repository.InventoryRepository;
 import io.github.ufukhalis.inventoryservice.service.InventoryService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.kafka.core.KafkaTemplate;
-import java.util.Map;
+import java.nio.file.Path;
+import java.sql.DriverManager;
 import static org.mockito.Mockito.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class InventoryWorkflowTest {
-    @Test void reservationConfirmationAndRejection() throws Exception {
+    @TempDir Path directory;
+    @Test void reservationConfirmationAndRestart() throws Exception {
+        String url = "jdbc:h2:file:" + directory.resolve("inventory");
         KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
         var mapper = new ObjectMapper();
-        var service = new InventoryService(kafka, mapper);
-        service.initInventories();
-        var field = InventoryService.class.getDeclaredField("inventoryDB");
-        field.setAccessible(true);
-        Inventory item = ((Map<String, Inventory>) field.get(service)).get("0");
+        var service = new InventoryService(kafka, mapper, new InventoryRepository(url));
         var consumer = new KafkaConsumer(service, mapper);
         String event = "{\"orderId\":\"o1\",\"userId\":\"0\",\"productId\":\"0\",\"productCount\":1,\"productPrice\":0.10,\"orderStatus\":\"NEW\",\"sourceService\":\"order-service\"}";
         consumer.onOrderEventReceived(event);
-        assertEquals(99, item.getAvailableItems());
-        assertEquals(1, item.getReservedItems());
         var sent = org.mockito.ArgumentCaptor.forClass(String.class);
         verify(kafka).send(eq("order-result-topic"), eq("o1"), sent.capture());
         assertTrue(mapper.readTree(sent.getValue()).get("productPrice").isNumber());
+        var reopened = new InventoryRepository(url);
+        try (var connection = DriverManager.getConnection(url, "sa", ""); var statement = connection.createStatement(); var rows = statement.executeQuery("SELECT available, reserved FROM inventory WHERE product_id = '0'")) {
+            assertTrue(rows.next()); assertEquals(99, rows.getInt(1)); assertEquals(1, rows.getInt(2));
+        }
+        service = new InventoryService(kafka, mapper, reopened);
+        consumer = new KafkaConsumer(service, mapper);
         consumer.onOrderEventReceived(event.replace("NEW", "COMPLETED"));
-        assertEquals(0, item.getReservedItems());
         clearInvocations(kafka);
         consumer.onOrderEventReceived(event.replace("0.10", "1e-1000000000"));
-        assertEquals(99, item.getAvailableItems());
-        assertEquals(0, item.getReservedItems());
         verifyNoInteractions(kafka);
+        try (var connection = DriverManager.getConnection(url, "sa", ""); var statement = connection.createStatement(); var rows = statement.executeQuery("SELECT available, reserved FROM inventory WHERE product_id = '0'")) {
+            assertTrue(rows.next()); assertEquals(99, rows.getInt(1)); assertEquals(0, rows.getInt(2));
+        }
     }
 }
