@@ -20,6 +20,27 @@ import static org.mockito.Mockito.*;
 
 class CoordinatorConcurrencyTest {
     @Test
+    void malformedResultsDoNotChangeStateRecordResponsesOrPublish() throws Exception {
+        OrderRepository repository = new OrderRepository("jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        @SuppressWarnings("unchecked") KafkaTemplate<String, String> template = mock(KafkaTemplate.class);
+        ObjectMapper mapper = new ObjectMapper();
+        KafkaConsumer consumer = new KafkaConsumer(template, repository, mapper);
+        repository.create(order("NEW", "order-service"));
+        String valid = mapper.writeValueAsString(order("ACCEPT", "inventory-service"));
+        for (String invalid : List.of("{", valid.replace("\"productPrice\":10.00", "\"productPrice\":0.001"),
+                valid.replace("\"productPrice\":10.00,", ""),
+                valid.replace("\"productCount\":1", "\"productCount\":1,\"productCount\":1"),
+                valid.replace("\"productPrice\":10.00", "\"productPrice\":\"10.00\""))) {
+            consumer.onOrderResultEventReceived(invalid);
+            assertThat(repository.findById("id").getOrderStatus()).isEqualTo("NEW");
+            assertThat(consumer.responsesFor("id")).isEmpty();
+        }
+        verifyNoInteractions(template);
+        consumer.onOrderResultEventReceived(valid);
+        assertThat(repository.findById("id").getOrderStatus()).isEqualTo("WAITING");
+    }
+
+    @Test
     void simultaneousResultsHaveOneTerminalDecision() throws Exception {
         OrderRepository repository = new OrderRepository("jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
         @SuppressWarnings("unchecked") KafkaTemplate<String, String> template = mock(KafkaTemplate.class);

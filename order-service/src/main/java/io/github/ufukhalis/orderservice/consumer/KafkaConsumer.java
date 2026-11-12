@@ -1,7 +1,10 @@
 package io.github.ufukhalis.orderservice.consumer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonToken;
 import io.github.ufukhalis.orderservice.model.OrderDTO;
+import io.github.ufukhalis.orderservice.model.PriceRules;
 import io.github.ufukhalis.orderservice.repository.OrderRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -11,6 +14,7 @@ import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
@@ -22,6 +26,7 @@ public class KafkaConsumer {
     private final ObjectMapper objectMapper;
     private final Map<String, Map<String, String>> responses = new HashMap<>();
     private static final Set<String> PARTICIPANTS = Set.of("inventory-service", "payment-service");
+    private static final Set<String> FIELDS = Set.of("orderId", "userId", "productId", "productCount", "productPrice", "orderStatus", "sourceService");
 
     public KafkaConsumer(KafkaTemplate<String, String> template, OrderRepository orderRepository,
                          ObjectMapper objectMapper) {
@@ -33,6 +38,7 @@ public class KafkaConsumer {
     @KafkaListener(id = "payment", topics = "order-result-topic", groupId = "order-service")
     public synchronized void onOrderResultEventReceived(String message) {
         OrderDTO order = fromJson(message);
+        if (order == null) return;
         logger.info("Order result received {}", order);
 
         String status = order.getOrderStatus();
@@ -71,10 +77,31 @@ public class KafkaConsumer {
     }
 
     private OrderDTO fromJson(String message) {
-        try {
+        try (JsonParser parser = objectMapper.getFactory().createParser(message)) {
+            if (parser.nextToken() != JsonToken.START_OBJECT) return null;
+            Set<String> fields = new HashSet<>();
+            while (parser.nextToken() != JsonToken.END_OBJECT) {
+                if (parser.currentToken() != JsonToken.FIELD_NAME) return null;
+                String name = parser.currentName();
+                JsonToken token = parser.nextToken();
+                if (token == null) return null;
+                if (FIELDS.contains(name)) {
+                    if (!fields.add(name)) return null;
+                    if ("productPrice".equals(name)) {
+                        if (!(token == JsonToken.VALUE_NUMBER_INT || token == JsonToken.VALUE_NUMBER_FLOAT)
+                                || !PriceRules.valid(parser.getDecimalValue())) return null;
+                    } else if ("productCount".equals(name)) {
+                        if (token != JsonToken.VALUE_NUMBER_INT) return null;
+                        parser.getIntValue();
+                    } else if (token != JsonToken.VALUE_STRING) return null;
+                }
+                parser.skipChildren();
+            }
+            if (parser.nextToken() != null || fields.size() != FIELDS.size()) return null;
             return objectMapper.readValue(message, OrderDTO.class);
-        } catch (IOException e) {
-            throw new IllegalArgumentException("Could not deserialize order result", e);
+        } catch (IOException | RuntimeException e) {
+            logger.warn("Rejected invalid order result");
+            return null;
         }
     }
 
