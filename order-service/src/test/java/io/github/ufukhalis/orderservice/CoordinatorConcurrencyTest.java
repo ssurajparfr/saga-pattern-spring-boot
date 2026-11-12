@@ -21,7 +21,7 @@ import static org.mockito.Mockito.*;
 class CoordinatorConcurrencyTest {
     @Test
     void simultaneousResultsHaveOneTerminalDecision() throws Exception {
-        OrderRepository repository = new OrderRepository();
+        OrderRepository repository = new OrderRepository("jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
         @SuppressWarnings("unchecked") KafkaTemplate<String, String> template = mock(KafkaTemplate.class);
         ObjectMapper mapper = new ObjectMapper();
         KafkaConsumer consumer = new KafkaConsumer(template, repository, mapper);
