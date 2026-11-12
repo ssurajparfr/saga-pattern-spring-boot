@@ -14,7 +14,7 @@ So, basically, a user can add a product and then try to purchase it if everythin
 
 In this manner, we have 3 microservices -> `order-service`, `payment-service` and `inventory-service`.
 
-In the project, we didn't use any DB technology, we just stored the data in the memory(as Map) but of course, you may extend it to use any type of DB technology too.
+Each service owns a separate file-backed H2 database for its local state. The demo uses synthetic data only; it is not intended for real payment or customer data.
 
 ### Flow
 
@@ -55,3 +55,19 @@ Start each service from its own directory:
 ```sh
 ./mvnw spring-boot:run
 ```
+
+### Storage and restart
+
+Run each service from its own directory so its default relative database path is
+stable across restarts. The independent JDBC URLs can be overridden with
+`ORDER_STORE_URL` (default `jdbc:h2:file:./data/orders`),
+`INVENTORY_STORE_URL` (default `jdbc:h2:file:./data/inventory`), and
+`PAYMENT_STORE_URL` (default `jdbc:h2:file:./data/payment`). Use separate files
+for each service. On a fresh store inventory seeds products 0–9 with 100 units
+and payment seeds users 0–9 with 100.00; restarts do not overwrite existing rows.
+Stop and restart each service with the same URL to retain its local state.
+
+Local database commits survive restart, but the in-memory coordinator response
+aggregation does not. This is not full saga recovery: events can be lost or
+duplicated around a crash. Database writes and Kafka publication are not atomic,
+and replay, deduplication and exactly-once delivery are not provided.
