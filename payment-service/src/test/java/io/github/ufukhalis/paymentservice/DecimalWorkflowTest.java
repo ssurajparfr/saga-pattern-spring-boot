@@ -15,6 +15,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class DecimalWorkflowTest {
     @TempDir Path directory;
+    @Test void confirmationChecksUnknownUserEvenForOtherStatuses() throws Exception {
+        var kafka = mock(KafkaTemplate.class);
+        var mapper = new ObjectMapper();
+        var service = new PaymentService(kafka, mapper, new PaymentRepository("jdbc:h2:file:" + directory.resolve("payment")));
+        var order = mapper.readValue("{\"userId\":\"missing\",\"orderStatus\":\"ACCEPT\"}", io.github.ufukhalis.paymentservice.model.OrderDTO.class);
+        assertThrows(IllegalArgumentException.class, () -> service.completePayment(order));
+        order.setUserId("0");
+        assertDoesNotThrow(() -> service.completePayment(order));
+        verifyNoInteractions(kafka);
+    }
     @Test void reservationRollbackAndCompletion() throws Exception {
         KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
         var mapper = new ObjectMapper();

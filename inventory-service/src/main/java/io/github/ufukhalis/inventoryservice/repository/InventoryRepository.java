@@ -40,6 +40,18 @@ public class InventoryRepository {
         mutate(id, count, "UPDATE inventory SET available = available + ?, reserved = reserved - ? WHERE product_id = ? AND reserved <> 0", false);
     }
 
+    public void requireProduct(String id) {
+        try (var connection = DriverManager.getConnection(url, "sa", "");
+             var query = connection.prepareStatement("SELECT product_id FROM inventory WHERE product_id = ?")) {
+            query.setString(1, id);
+            try (var rows = query.executeQuery()) {
+                if (!rows.next()) throw new IllegalArgumentException("Unknown product " + id);
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Cannot read inventory", e);
+        }
+    }
+
     private boolean mutate(String id, int count, String sql, boolean reserve) {
         try (var connection = DriverManager.getConnection(url, "sa", "")) {
             connection.setAutoCommit(false);

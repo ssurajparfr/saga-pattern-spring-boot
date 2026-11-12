@@ -14,6 +14,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class InventoryWorkflowTest {
     @TempDir Path directory;
+    @Test void confirmationChecksUnknownProductEvenForOtherStatuses() throws Exception {
+        var kafka = mock(KafkaTemplate.class);
+        var mapper = new ObjectMapper();
+        var service = new InventoryService(kafka, mapper, new InventoryRepository("jdbc:h2:file:" + directory.resolve("inventory")));
+        var order = mapper.readValue("{\"productId\":\"missing\",\"orderStatus\":\"ACCEPT\"}", io.github.ufukhalis.inventoryservice.model.OrderDTO.class);
+        assertThrows(IllegalArgumentException.class, () -> service.confirmInventory(order));
+        order.setProductId("0");
+        assertDoesNotThrow(() -> service.confirmInventory(order));
+        verifyNoInteractions(kafka);
+    }
     @Test void reservationConfirmationAndRestart() throws Exception {
         String url = "jdbc:h2:file:" + directory.resolve("inventory");
         KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);

@@ -31,6 +31,8 @@ public class PaymentService {
             payments.complete(order.getUserId(), order.getProductPrice());
         } else if ("ROLLBACK".equals(order.getOrderStatus())) {
             payments.rollback(order.getUserId(), order.getProductPrice());
+        } else {
+            payments.requireUser(order.getUserId());
         }
     }
 

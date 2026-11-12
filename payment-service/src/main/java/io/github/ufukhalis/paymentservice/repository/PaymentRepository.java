@@ -41,6 +41,18 @@ public class PaymentRepository {
         mutate(id, amount, "UPDATE payments SET available = available + ?, reserved = reserved - ? WHERE user_id = ? AND reserved <> 0", 2, false);
     }
 
+    public void requireUser(String id) {
+        try (var connection = DriverManager.getConnection(url, "sa", "");
+             var query = connection.prepareStatement("SELECT user_id FROM payments WHERE user_id = ?")) {
+            query.setString(1, id);
+            try (var rows = query.executeQuery()) {
+                if (!rows.next()) throw new IllegalArgumentException("Unknown user " + id);
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Cannot read payment", e);
+        }
+    }
+
     private boolean mutate(String id, BigDecimal amount, String sql, int amounts, boolean reserve) {
         try (var connection = DriverManager.getConnection(url, "sa", "")) {
             connection.setAutoCommit(false);

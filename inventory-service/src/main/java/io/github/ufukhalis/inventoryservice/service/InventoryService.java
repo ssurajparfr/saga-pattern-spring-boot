@@ -32,6 +32,8 @@ public class InventoryService {
             inventoryDB.complete(order.getProductId(), order.getProductCount());
         } else if ("ROLLBACK".equals(order.getOrderStatus())) {
             inventoryDB.rollback(order.getProductId(), order.getProductCount());
+        } else {
+            inventoryDB.requireProduct(order.getProductId());
         }
     }
 
