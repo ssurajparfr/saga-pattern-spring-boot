@@ -35,13 +35,11 @@ class InventoryRepositoryTest {
 
     @Test void concurrentInitializationAndFinalizations() throws Exception {
         String url = "jdbc:h2:file:" + directory.resolve("concurrent");
-        // Create the table before racing the idempotent seed inserts.
-        try (var connection = DriverManager.getConnection(url, "sa", ""); var statement = connection.createStatement()) {
-            statement.execute("CREATE TABLE inventory (product_id VARCHAR PRIMARY KEY, available INT NOT NULL, reserved INT NOT NULL)");
-        }
+        var start = new java.util.concurrent.CountDownLatch(1);
         try (var pool = Executors.newFixedThreadPool(2)) {
-            var first = pool.submit(() -> new InventoryRepository(url));
-            var second = pool.submit(() -> new InventoryRepository(url));
+            var first = pool.submit(() -> { start.await(); return new InventoryRepository(url); });
+            var second = pool.submit(() -> { start.await(); return new InventoryRepository(url); });
+            start.countDown();
             first.get();
             second.get();
         }
@@ -49,6 +47,7 @@ class InventoryRepositoryTest {
             assertTrue(rows.next());
             assertEquals(10, rows.getInt(1));
         }
+        assertState(url, 100, 0);
         var repository = new InventoryRepository(url);
         assertTrue(repository.reserve("0", 80));
         try (var pool = Executors.newFixedThreadPool(2)) {
@@ -75,7 +74,7 @@ class InventoryRepositoryTest {
                 try (var rows = statement.executeQuery("SELECT available, reserved FROM inventory WHERE product_id = '0'")) {
                     assertTrue(rows.next());
                     assertEquals(75, rows.getInt(1));
-                assertEquals(25, rows.getInt(2));
+                    assertEquals(25, rows.getInt(2));
                 }
             }
             context.getBean(InventoryRepository.class).complete("0", 10);

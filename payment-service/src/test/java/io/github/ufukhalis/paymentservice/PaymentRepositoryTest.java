@@ -35,13 +35,11 @@ class PaymentRepositoryTest {
 
     @Test void concurrentInitializationAndFinalizations() throws Exception {
         String url = "jdbc:h2:file:" + directory.resolve("concurrent");
-        // Create the table before racing the idempotent seed inserts.
-        try (var connection = DriverManager.getConnection(url, "sa", ""); var statement = connection.createStatement()) {
-            statement.execute("CREATE TABLE payments (user_id VARCHAR PRIMARY KEY, name VARCHAR NOT NULL, available DECIMAL(30,2) NOT NULL, reserved DECIMAL(30,2) NOT NULL)");
-        }
+        var start = new java.util.concurrent.CountDownLatch(1);
         try (var pool = Executors.newFixedThreadPool(2)) {
-            var first = pool.submit(() -> new PaymentRepository(url));
-            var second = pool.submit(() -> new PaymentRepository(url));
+            var first = pool.submit(() -> { start.await(); return new PaymentRepository(url); });
+            var second = pool.submit(() -> { start.await(); return new PaymentRepository(url); });
+            start.countDown();
             first.get();
             second.get();
         }
@@ -49,6 +47,7 @@ class PaymentRepositoryTest {
             assertTrue(rows.next());
             assertEquals(10, rows.getInt(1));
         }
+        assertDecimalState(url, "100.00", "0.00");
         var repository = new PaymentRepository(url);
         assertTrue(repository.reserve("0", new java.math.BigDecimal("80.00")));
         try (var pool = Executors.newFixedThreadPool(2)) {
@@ -75,7 +74,7 @@ class PaymentRepositoryTest {
                 try (var rows = statement.executeQuery("SELECT available, reserved FROM payments WHERE user_id = '0'")) {
                     assertTrue(rows.next());
                     assertEquals(new java.math.BigDecimal("74.63"), rows.getBigDecimal(1));
-                assertEquals(new java.math.BigDecimal("25.37"), rows.getBigDecimal(2));
+                    assertEquals(new java.math.BigDecimal("25.37"), rows.getBigDecimal(2));
                 }
             }
             context.getBean(PaymentRepository.class).complete("0", new java.math.BigDecimal("10.00"));
