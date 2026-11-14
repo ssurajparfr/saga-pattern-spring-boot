@@ -95,7 +95,7 @@ public class KafkaConsumer {
                                 || !PriceRules.valid(parser.getDecimalValue())) return null;
                     } else if ("productCount".equals(name)) {
                         if (token != JsonToken.VALUE_NUMBER_INT) return null;
-                        parser.getIntValue();
+                        if (parser.getIntValue() <= 0) return null;
                     } else if (token != JsonToken.VALUE_STRING) return null;
                 }
                 parser.skipChildren();

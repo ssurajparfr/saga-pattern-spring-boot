@@ -60,6 +60,8 @@ class CoordinatorConcurrencyTest {
         String valid = mapper.writeValueAsString(order("ACCEPT", "inventory-service"));
         for (String invalid : List.of("{", valid.replace("\"productPrice\":10.00", "\"productPrice\":0.001"),
                 valid.replace("\"productPrice\":10.00,", ""),
+                valid.replace("\"productCount\":1", "\"productCount\":0"),
+                valid.replace("\"productCount\":1", "\"productCount\":-1"),
                 valid.replace("\"productCount\":1", "\"productCount\":1,\"productCount\":1"),
                 valid.replace("\"productPrice\":10.00", "\"productPrice\":\"10.00\""))) {
             consumer.onOrderResultEventReceived(invalid);
