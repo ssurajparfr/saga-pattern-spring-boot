@@ -2,42 +2,58 @@ package io.github.ufukhalis.paymentservice;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.ufukhalis.paymentservice.consumer.KafkaConsumer;
-import io.github.ufukhalis.paymentservice.model.User;
+import io.github.ufukhalis.paymentservice.repository.PaymentRepository;
+import org.junit.jupiter.api.io.TempDir;
+import java.nio.file.Path;
+import java.sql.DriverManager;
 import io.github.ufukhalis.paymentservice.service.PaymentService;
 import org.junit.jupiter.api.Test;
 import org.springframework.kafka.core.KafkaTemplate;
-import java.util.Map;
 import java.math.BigDecimal;
 import static org.mockito.Mockito.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class DecimalWorkflowTest {
+    @TempDir Path directory;
+    @Test void confirmationChecksUnknownUserEvenForOtherStatuses() throws Exception {
+        var kafka = mock(KafkaTemplate.class);
+        var mapper = new ObjectMapper();
+        var service = new PaymentService(kafka, mapper, new PaymentRepository("jdbc:h2:file:" + directory.resolve("payment")));
+        var order = mapper.readValue("{\"userId\":\"missing\",\"orderStatus\":\"ACCEPT\"}", io.github.ufukhalis.paymentservice.model.OrderDTO.class);
+        assertThrows(IllegalArgumentException.class, () -> service.completePayment(order));
+        order.setUserId("0");
+        assertDoesNotThrow(() -> service.completePayment(order));
+        verifyNoInteractions(kafka);
+    }
     @Test void reservationRollbackAndCompletion() throws Exception {
         KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
         var mapper = new ObjectMapper();
-        var service = new PaymentService(kafka, mapper);
-        service.initUsers();
-        var field = PaymentService.class.getDeclaredField("userDB");
-        field.setAccessible(true);
-        User user = ((Map<String, User>) field.get(service)).get("0");
+        String url = "jdbc:h2:file:" + directory.resolve("payment");
+        var service = new PaymentService(kafka, mapper, new PaymentRepository(url));
         var consumer = new KafkaConsumer(service, mapper);
         String event = "{\"orderId\":\"o1\",\"userId\":\"0\",\"productId\":\"0\",\"productCount\":1,\"productPrice\":0.10,\"orderStatus\":\"NEW\",\"sourceService\":\"order-service\"}";
         consumer.onOrderEventReceived(event);
-        assertEquals(new BigDecimal("99.90"), user.getAvailableAmount());
-        assertEquals(new BigDecimal("0.10"), user.getReservedAmount());
+        assertEquals(new BigDecimal("99.90"), amount(url, "available"));
+        assertEquals(new BigDecimal("0.10"), amount(url, "reserved"));
         var sent = org.mockito.ArgumentCaptor.forClass(String.class);
         verify(kafka).send(eq("order-result-topic"), eq("o1"), sent.capture());
         assertTrue(mapper.readTree(sent.getValue()).get("productPrice").isNumber());
         consumer.onOrderEventReceived(event.replace("NEW", "ROLLBACK"));
-        assertEquals(new BigDecimal("100.00"), user.getAvailableAmount());
-        assertEquals(0, user.getReservedAmount().signum());
+        assertEquals(new BigDecimal("100.00"), amount(url, "available"));
+        assertEquals(0, amount(url, "reserved").signum());
         consumer.onOrderEventReceived(event);
         consumer.onOrderEventReceived(event.replace("NEW", "COMPLETED"));
-        assertEquals(new BigDecimal("99.90"), user.getAvailableAmount());
-        assertEquals(0, user.getReservedAmount().signum());
+        assertEquals(new BigDecimal("99.90"), amount(url, "available"));
+        assertEquals(0, amount(url, "reserved").signum());
         clearInvocations(kafka);
         consumer.onOrderEventReceived(event.replace("0.10", "1e1000000000"));
-        assertEquals(new BigDecimal("99.90"), user.getAvailableAmount());
+        assertEquals(new BigDecimal("99.90"), amount(url, "available"));
         verifyNoInteractions(kafka);
+    }
+    private BigDecimal amount(String url, String column) throws Exception {
+        try (var c = DriverManager.getConnection(url, "sa", ""); var s = c.createStatement(); var r = s.executeQuery("SELECT " + column + " FROM payments WHERE user_id = '0'")) {
+            assertTrue(r.next());
+            return r.getBigDecimal(1);
+        }
     }
 }

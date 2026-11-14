@@ -15,13 +15,67 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 class CoordinatorConcurrencyTest {
     @Test
+    void failedSavesDoNotRecordResponsesAndRetriesCompleteDecisions() throws Exception {
+        for (String status : List.of("ACCEPT", "REJECT")) {
+            OrderRepository repository = spy(new OrderRepository("jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1"));
+            @SuppressWarnings("unchecked") KafkaTemplate<String, String> template = mock(KafkaTemplate.class);
+            ObjectMapper mapper = new ObjectMapper();
+            KafkaConsumer consumer = new KafkaConsumer(template, repository, mapper);
+            repository.create(order("NEW", "order-service"));
+            String message = mapper.writeValueAsString(order(status, "inventory-service"));
+            doThrow(new IllegalStateException("transient save failure")).doCallRealMethod().when(repository).save(any());
+
+            assertThatThrownBy(() -> consumer.onOrderResultEventReceived(message)).isInstanceOf(IllegalStateException.class);
+            assertThat(repository.findById("id").getOrderStatus()).isEqualTo("NEW");
+            assertThat(consumer.responsesFor("id")).isEmpty();
+            verifyNoInteractions(template);
+
+            consumer.onOrderResultEventReceived(message);
+            assertThat(consumer.responsesFor("id")).containsEntry("inventory-service", status);
+            assertThat(repository.findById("id").getOrderStatus()).isEqualTo(status.equals("REJECT") ? "CANCELLED" : "WAITING");
+            if (status.equals("REJECT")) {
+                verify(template).send(eq("order-topic"), eq("id"), anyString());
+            } else {
+                consumer.onOrderResultEventReceived(mapper.writeValueAsString(order("ACCEPT", "payment-service")));
+                assertThat(repository.findById("id").getOrderStatus()).isEqualTo("COMPLETED");
+                verify(template).send(eq("order-topic"), eq("id"), anyString());
+            }
+        }
+    }
+
+    @Test
+    void malformedResultsDoNotChangeStateRecordResponsesOrPublish() throws Exception {
+        OrderRepository repository = new OrderRepository("jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        @SuppressWarnings("unchecked") KafkaTemplate<String, String> template = mock(KafkaTemplate.class);
+        ObjectMapper mapper = new ObjectMapper();
+        KafkaConsumer consumer = new KafkaConsumer(template, repository, mapper);
+        repository.create(order("NEW", "order-service"));
+        String valid = mapper.writeValueAsString(order("ACCEPT", "inventory-service"));
+        for (String invalid : List.of("{", valid.replace("\"productPrice\":10.00", "\"productPrice\":0.001"),
+                valid.replace("\"productPrice\":10.00,", ""),
+                valid.replace("\"productCount\":1", "\"productCount\":0"),
+                valid.replace("\"productCount\":1", "\"productCount\":-1"),
+                valid.replace("\"productCount\":1", "\"productCount\":1,\"productCount\":1"),
+                valid.replace("\"productPrice\":10.00", "\"productPrice\":\"10.00\""))) {
+            consumer.onOrderResultEventReceived(invalid);
+            assertThat(repository.findById("id").getOrderStatus()).isEqualTo("NEW");
+            assertThat(consumer.responsesFor("id")).isEmpty();
+        }
+        verifyNoInteractions(template);
+        consumer.onOrderResultEventReceived(valid);
+        assertThat(repository.findById("id").getOrderStatus()).isEqualTo("WAITING");
+    }
+
+    @Test
     void simultaneousResultsHaveOneTerminalDecision() throws Exception {
-        OrderRepository repository = new OrderRepository();
+        OrderRepository repository = new OrderRepository("jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
         @SuppressWarnings("unchecked") KafkaTemplate<String, String> template = mock(KafkaTemplate.class);
         ObjectMapper mapper = new ObjectMapper();
         KafkaConsumer consumer = new KafkaConsumer(template, repository, mapper);

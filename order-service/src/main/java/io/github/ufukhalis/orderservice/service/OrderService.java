@@ -30,7 +30,7 @@ public class OrderService {
     public void createOrder(CreateOrderRequest request) {
         OrderDTO order = new OrderDTO(UUID.randomUUID().toString(), request.userId(), request.productId(),
                 request.productCount(), request.productPrice(), "NEW", "order-service");
-        orderRepository.save(order);
+        orderRepository.create(order);
         template.send("order-topic", order.getOrderId(), toJson(order));
         logger.info("Order created {}", order);
     }

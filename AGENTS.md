@@ -45,3 +45,18 @@ Prices are JSON numbers from 0.01 through 9999999999.99 inclusive, with parsed
 scale at most two. Inputs are never rounded. Invalid order prices return HTTP
 400 without saving or publishing; participants reject malformed, incomplete,
 or invalid-price events without state changes or result publication.
+
+## Local storage and restart
+
+Each service owns a separate H2 file. Run `./mvnw spring-boot:run` in each
+service directory with Kafka available as described in README.md. The default
+URLs are `jdbc:h2:file:./data/orders`, `jdbc:h2:file:./data/inventory`, and
+`jdbc:h2:file:./data/payment`, respectively; override them with
+`ORDER_STORE_URL`, `INVENTORY_STORE_URL`, and `PAYMENT_STORE_URL`. Keep the
+same URL and working directory on restart. Fresh inventory stores seed products
+0–9 with 100 units; fresh payment stores seed users 0–9 with 100.00. Existing
+rows are not reset. The independent test commands above use isolated stores.
+
+Only local committed state is durable: coordinator response aggregation is
+in memory, and neither full saga recovery nor atomic database/Kafka publication,
+replay, deduplication or exactly-once delivery is guaranteed. Synthetic data only.
