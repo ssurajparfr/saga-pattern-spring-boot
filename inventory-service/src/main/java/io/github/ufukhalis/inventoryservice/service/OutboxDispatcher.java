@@ -1,0 +1,41 @@
+package io.github.ufukhalis.inventoryservice.service;
+
+import io.github.ufukhalis.inventoryservice.repository.InventoryRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.kafka.core.KafkaTemplate;
+
+import java.util.concurrent.TimeUnit;
+
+/** One bounded delivery cycle; callers must serialize cycles for a given store. */
+public class OutboxDispatcher {
+    private static final Logger logger = LoggerFactory.getLogger(OutboxDispatcher.class);
+    private static final int ATTEMPTS = 3;
+    private final InventoryRepository repository;
+    private final KafkaTemplate<String, String> template;
+
+    public OutboxDispatcher(InventoryRepository repository, KafkaTemplate<String, String> template) {
+        this.repository = repository;
+        this.template = template;
+    }
+
+    public void dispatch() {
+        for (var intent : repository.pendingIntents()) {
+            for (int attempt = 1; attempt <= ATTEMPTS; attempt++) {
+                try {
+                    template.send(intent.destination(), intent.key(), intent.payload()).get(5, TimeUnit.SECONDS);
+                    repository.removeIntent(intent.id());
+                    logger.info("Outbox acknowledged correlation={} attempt={}", intent.correlationId(), attempt);
+                    break;
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    logger.warn("Outbox interrupted correlation={} attempt={} pending", intent.correlationId(), attempt);
+                    return;
+                } catch (Exception e) {
+                    logger.warn("Outbox send or acknowledgement recording failed correlation={} attempt={} pending={}",
+                            intent.correlationId(), attempt, attempt == ATTEMPTS);
+                }
+            }
+        }
+    }
+}

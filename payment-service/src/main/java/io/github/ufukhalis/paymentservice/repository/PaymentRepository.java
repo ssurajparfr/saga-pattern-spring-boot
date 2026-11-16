@@ -31,6 +31,30 @@ public class PaymentRepository {
         }
     }
 
+    public record Intent(long id, String correlationId, String destination, String key, String payload) { }
+
+    public java.util.List<Intent> pendingIntents() {
+        try (var connection = DriverManager.getConnection(url, "sa", "");
+             var statement = connection.createStatement(); var rows = statement.executeQuery("SELECT * FROM outbox ORDER BY id")) {
+            var intents = new java.util.ArrayList<Intent>();
+            while (rows.next()) intents.add(new Intent(rows.getLong("id"), rows.getString("correlation_id"),
+                    rows.getString("destination"), rows.getString("message_key"), rows.getString("payload")));
+            return intents;
+        } catch (SQLException e) {
+            throw new IllegalStateException("Cannot read publication intents", e);
+        }
+    }
+
+    public void removeIntent(long id) {
+        try (var connection = DriverManager.getConnection(url, "sa", "");
+             var statement = connection.prepareStatement("DELETE FROM outbox WHERE id = ?")) {
+            statement.setLong(1, id);
+            statement.executeUpdate();
+        } catch (SQLException e) {
+            throw new IllegalStateException("Cannot remove publication intent", e);
+        }
+    }
+
     public boolean reserve(String id, BigDecimal amount) {
         return mutate(id, amount, "UPDATE payments SET available = available - ?, reserved = reserved + ? WHERE user_id = ? AND available >= ?", 2, true);
     }
