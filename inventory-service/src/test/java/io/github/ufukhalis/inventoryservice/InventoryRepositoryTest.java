@@ -13,6 +13,27 @@ import static org.junit.jupiter.api.Assertions.*;
 class InventoryRepositoryTest {
     @TempDir Path directory;
 
+    @Test void reservationAndRejectionIntentsAreAtomic() throws Exception {
+        String url = "jdbc:h2:file:" + directory.resolve("outbox");
+        var repository = new InventoryRepository(url);
+        assertThrows(IllegalStateException.class, () -> repository.reserveWithIntent("0", 10, "id", null, accepted -> "payload"));
+        assertState(url, 100, 0);
+        assertTrue(repository.reserveWithIntent("0", 10, "id", "results", accepted -> accepted ? "ACCEPT" : "REJECT"));
+        assertFalse(repository.reserveWithIntent("0", 100, "id", "results", accepted -> accepted ? "ACCEPT" : "REJECT"));
+        assertState(url, 90, 10);
+        new InventoryRepository(url);
+        try (var connection = DriverManager.getConnection(url, "sa", ""); var statement = connection.createStatement(); var rows = statement.executeQuery("SELECT correlation_id, message_key, destination, payload FROM outbox ORDER BY id")) {
+            assertTrue(rows.next());
+            assertEquals("id", rows.getString(1));
+            assertEquals("id", rows.getString(2));
+            assertEquals("results", rows.getString(3));
+            assertEquals("ACCEPT", rows.getString(4));
+            assertTrue(rows.next());
+            assertEquals("REJECT", rows.getString(4));
+            assertFalse(rows.next());
+        }
+    }
+
     @Test void competingReservationsAndFailedWrites() throws Exception {
         String url = "jdbc:h2:file:" + directory.resolve("inventory");
         var repository = new InventoryRepository(url);
