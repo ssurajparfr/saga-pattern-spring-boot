@@ -10,21 +10,24 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class InventoryService {
-    private final KafkaTemplate<String, String> template;
+    private final OutboxDispatcher dispatcher;
     private final ObjectMapper objectMapper;
     private final InventoryRepository inventoryDB;
 
     public InventoryService(KafkaTemplate<String, String> template, ObjectMapper objectMapper, InventoryRepository inventoryDB) {
-        this.template = template;
+        this.dispatcher = new OutboxDispatcher(inventoryDB, template);
         this.objectMapper = objectMapper;
         this.inventoryDB = inventoryDB;
     }
 
     public void reserveInventory(OrderDTO order) {
-        boolean accepted = inventoryDB.reserve(order.getProductId(), order.getProductCount());
-        order.setOrderStatus(accepted ? "ACCEPT" : "REJECT");
-        order.setSourceService("inventory-service");
-        template.send("order-result-topic", order.getOrderId(), toJson(order));
+        inventoryDB.reserveWithIntent(order.getProductId(), order.getProductCount(), order.getOrderId(),
+                "order-result-topic", accepted -> {
+                    order.setOrderStatus(accepted ? "ACCEPT" : "REJECT");
+                    order.setSourceService("inventory-service");
+                    return toJson(order);
+                });
+        dispatcher.dispatch();
     }
 
     public void confirmInventory(OrderDTO order) {

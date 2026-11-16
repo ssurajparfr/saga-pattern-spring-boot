@@ -27,6 +27,7 @@ class InventoryWorkflowTest {
     @Test void reservationConfirmationAndRestart() throws Exception {
         String url = "jdbc:h2:file:" + directory.resolve("inventory");
         KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
+        when(kafka.send(anyString(), anyString(), anyString())).thenReturn(java.util.concurrent.CompletableFuture.completedFuture(null));
         var mapper = new ObjectMapper();
         var service = new InventoryService(kafka, mapper, new InventoryRepository(url));
         var consumer = new KafkaConsumer(service, mapper);

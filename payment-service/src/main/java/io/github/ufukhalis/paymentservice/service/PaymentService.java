@@ -9,21 +9,24 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class PaymentService {
-    private final KafkaTemplate<String, String> template;
+    private final OutboxDispatcher dispatcher;
     private final ObjectMapper objectMapper;
     private final PaymentRepository payments;
 
     public PaymentService(KafkaTemplate<String, String> template, ObjectMapper objectMapper, PaymentRepository payments) {
-        this.template = template;
+        this.dispatcher = new OutboxDispatcher(payments, template);
         this.objectMapper = objectMapper;
         this.payments = payments;
     }
 
     public void reservePayment(OrderDTO order) {
-        boolean accepted = payments.reserve(order.getUserId(), order.getProductPrice());
-        order.setOrderStatus(accepted ? "ACCEPT" : "REJECT");
-        order.setSourceService("payment-service");
-        template.send("order-result-topic", order.getOrderId(), toJson(order));
+        payments.reserveWithIntent(order.getUserId(), order.getProductPrice(), order.getOrderId(),
+                "order-result-topic", accepted -> {
+                    order.setOrderStatus(accepted ? "ACCEPT" : "REJECT");
+                    order.setSourceService("payment-service");
+                    return toJson(order);
+                });
+        dispatcher.dispatch();
     }
 
     public void completePayment(OrderDTO order) {

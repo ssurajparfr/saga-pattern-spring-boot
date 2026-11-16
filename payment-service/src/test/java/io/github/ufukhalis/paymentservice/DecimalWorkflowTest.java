@@ -27,6 +27,7 @@ class DecimalWorkflowTest {
     }
     @Test void reservationRollbackAndCompletion() throws Exception {
         KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
+        when(kafka.send(anyString(), anyString(), anyString())).thenReturn(java.util.concurrent.CompletableFuture.completedFuture(null));
         var mapper = new ObjectMapper();
         String url = "jdbc:h2:file:" + directory.resolve("payment");
         var service = new PaymentService(kafka, mapper, new PaymentRepository(url));
