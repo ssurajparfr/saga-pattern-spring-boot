@@ -17,22 +17,22 @@ import java.util.UUID;
 public class OrderService {
     private static final Logger logger = LoggerFactory.getLogger(OrderService.class);
     private final OrderRepository orderRepository;
-    private final KafkaTemplate<String, String> template;
+    private final OutboxDispatcher dispatcher;
     private final ObjectMapper objectMapper;
 
     public OrderService(OrderRepository orderRepository, KafkaTemplate<String, String> template,
                         ObjectMapper objectMapper) {
         this.orderRepository = orderRepository;
-        this.template = template;
+        this.dispatcher = new OutboxDispatcher(orderRepository, template);
         this.objectMapper = objectMapper;
     }
 
     public void createOrder(CreateOrderRequest request) {
         OrderDTO order = new OrderDTO(UUID.randomUUID().toString(), request.userId(), request.productId(),
                 request.productCount(), request.productPrice(), "NEW", "order-service");
-        orderRepository.create(order);
-        template.send("order-topic", order.getOrderId(), toJson(order));
-        logger.info("Order created {}", order);
+        orderRepository.createWithIntent(order, "order-topic", toJson(order));
+        dispatcher.dispatch();
+        logger.info("Order created correlation={}", order.getOrderId());
     }
 
     public List<OrderDTO> getOrders() {

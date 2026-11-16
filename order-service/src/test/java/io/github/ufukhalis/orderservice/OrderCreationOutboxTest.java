@@ -1,0 +1,42 @@
+package io.github.ufukhalis.orderservice;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.ufukhalis.orderservice.model.CreateOrderRequest;
+import io.github.ufukhalis.orderservice.repository.OrderRepository;
+import io.github.ufukhalis.orderservice.service.OrderService;
+import io.github.ufukhalis.orderservice.service.OutboxDispatcher;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.kafka.core.KafkaTemplate;
+
+import java.math.BigDecimal;
+import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.*;
+
+class OrderCreationOutboxTest {
+    @Test
+    void creationRetainsFailedPublicationAndCanDeliverAfterReopen(@TempDir Path directory) throws Exception {
+        String url = "jdbc:h2:file:" + directory.resolve("orders");
+        var repository = new OrderRepository(url);
+        @SuppressWarnings("unchecked") KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
+        when(kafka.send(anyString(), anyString(), anyString()))
+                .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("unavailable")));
+        var mapper = new ObjectMapper();
+        new OrderService(repository, kafka, mapper).createOrder(new CreateOrderRequest("user", "product", new BigDecimal("1.00"), 1));
+
+        assertEquals(1, repository.findAll().size());
+        var intent = repository.pendingIntents().get(0);
+        assertEquals(repository.findAll().get(0).getOrderId(), intent.correlationId());
+        assertEquals(intent.correlationId(), mapper.readTree(intent.payload()).get("orderId").asText());
+        verify(kafka, times(3)).send(anyString(), anyString(), anyString());
+
+        var reopened = new OrderRepository(url);
+        when(kafka.send(anyString(), anyString(), anyString())).thenReturn(CompletableFuture.completedFuture(null));
+        new OutboxDispatcher(reopened, kafka).dispatch();
+        assertTrue(reopened.pendingIntents().isEmpty());
+    }
+}

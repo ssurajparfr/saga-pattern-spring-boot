@@ -21,6 +21,7 @@ class PriceMvcTest {
         ObjectMapper mapper = new ObjectMapper();
         OrderRepository repo = new OrderRepository("jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
         KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
+        when(kafka.send(anyString(), anyString(), anyString())).thenReturn(java.util.concurrent.CompletableFuture.completedFuture(null));
         MockMvc mvc = MockMvcBuilders.standaloneSetup(new OrderController(new OrderService(repo, kafka, mapper))).build();
         for (String price : new String[]{"0.01", "9999999999.99", "12.34"}) {
             mvc.perform(post("/v1/order").contentType(MediaType.APPLICATION_JSON).content("{\"productPrice\":" + price + "}"))
