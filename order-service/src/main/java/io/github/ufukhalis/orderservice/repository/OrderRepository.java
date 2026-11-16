@@ -29,6 +29,29 @@ public class OrderRepository {
         return DriverManager.getConnection(url, "sa", "");
     }
 
+    public record Intent(long id, String correlationId, String destination, String key, String payload) { }
+
+    public List<Intent> pendingIntents() {
+        try (Connection connection = connect(); var statement = connection.createStatement();
+             ResultSet rows = statement.executeQuery("SELECT * FROM outbox ORDER BY id")) {
+            List<Intent> intents = new ArrayList<>();
+            while (rows.next()) intents.add(new Intent(rows.getLong("id"), rows.getString("correlation_id"),
+                    rows.getString("destination"), rows.getString("message_key"), rows.getString("payload")));
+            return intents;
+        } catch (SQLException e) {
+            throw new IllegalStateException("Cannot read publication intents", e);
+        }
+    }
+
+    public void removeIntent(long id) {
+        try (Connection connection = connect(); var statement = connection.prepareStatement("DELETE FROM outbox WHERE id = ?")) {
+            statement.setLong(1, id);
+            statement.executeUpdate();
+        } catch (SQLException e) {
+            throw new IllegalStateException("Cannot remove publication intent", e);
+        }
+    }
+
     public OrderDTO findById(String orderId) {
         try (Connection connection = connect(); var statement = connection.prepareStatement("SELECT * FROM orders WHERE order_id = ?")) {
             statement.setString(1, orderId);
