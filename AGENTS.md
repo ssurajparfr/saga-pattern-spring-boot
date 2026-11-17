@@ -57,6 +57,21 @@ same URL and working directory on restart. Fresh inventory stores seed products
 0–9 with 100 units; fresh payment stores seed users 0–9 with 100.00. Existing
 rows are not reset. The independent test commands above use isolated stores.
 
-Only local committed state is durable: coordinator response aggregation is
-in memory, and neither full saga recovery nor atomic database/Kafka publication,
-replay, deduplication or exactly-once delivery is guaranteed. Synthetic data only.
+Publication intent is stored in the same local transaction as each initial,
+participant-result, or coordinator-final event transition. Each dispatcher runs
+up to three attempts per cycle, waits up to five seconds for each broker result,
+and retains unacknowledged intent. It starts one second after startup and repeats
+30 seconds after each cycle, as well as dispatching after new intent. Logs show
+safe order UUID, attempt, acknowledgement or pending/exhausted outcome. Retained
+intent is retried automatically; a crash after acknowledgement can duplicate an
+event. The coordinator's response aggregation remains in memory and is lost on
+restart; full saga recovery, deduplication and exactly-once delivery are absent.
+
+Listeners make up to three processing attempts, then publish a safe correlation
+ID and outcome to `order-dead-letter-topic`; malformed events go there directly.
+Dead-letter sends must be acknowledged within five seconds. On failure the
+listener stops rather than committing that source record; restore Kafka and
+restart the service to retry. Logs never intentionally include invalid payloads
+or exception contents. Provide Kafka and the three topics (`order-topic`,
+`order-result-topic`, `order-dead-letter-topic`) before running the demo. Use
+synthetic data only; this is not production payment infrastructure.

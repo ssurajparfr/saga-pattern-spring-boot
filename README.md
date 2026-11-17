@@ -67,7 +67,31 @@ for each service. On a fresh store inventory seeds products 0–9 with 100 units
 and payment seeds users 0–9 with 100.00; restarts do not overwrite existing rows.
 Stop and restart each service with the same URL to retain its local state.
 
-Local database commits survive restart, but the in-memory coordinator response
-aggregation does not. This is not full saga recovery: events can be lost or
-duplicated around a crash. Database writes and Kafka publication are not atomic,
-and replay, deduplication and exactly-once delivery are not provided.
+### Publication and failure visibility
+
+Provide the broker and the `order-topic`, `order-result-topic`, and
+`order-dead-letter-topic` topics. Use synthetic data only. The generated order
+UUID is visible in `GET /v1/order` and is the event key and correlation in logs.
+
+Each initial order, participant result (including rejection), and coordinator
+final event is saved as publication intent in the same local database transaction
+as its associated state change. Each service attempts delivery up to three times
+per cycle, waiting up to five seconds for each Kafka acknowledgement. Logs identify
+the correlation, attempt and acknowledged or pending outcome. Unacknowledged
+intent stays in the local store: a recovery cycle starts one second after startup
+and repeats 30 seconds after each cycle, in addition to dispatch after a new
+intent. Use the same store URL after restart.
+
+Listeners make up to three attempts for processing failures. Invalid messages
+are dead-lettered immediately; exhausted processing goes to the same topic.
+Dead-letter records contain a safe recovered or generated UUID and an outcome,
+not the original payload. The send must be acknowledged within five seconds.
+A failed send is logged and stops the listener without committing that source
+record; restore Kafka and restart the service to retry. Logs do not intentionally
+include malformed payloads or exception contents.
+
+Local transaction atomicity does not extend to Kafka. A crash after Kafka
+acknowledges but before the outbox entry is removed can duplicate delivery;
+duplicates can affect participant state. The coordinator's response aggregation
+is in memory and is lost on restart, so this is not full saga recovery. Replay,
+deduplication and exactly-once delivery are not provided.
