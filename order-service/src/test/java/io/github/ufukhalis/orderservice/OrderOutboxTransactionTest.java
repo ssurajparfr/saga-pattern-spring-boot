@@ -40,4 +40,19 @@ class OrderOutboxTransactionTest {
             assertFalse(rows.next());
         }
     }
+    @Test
+    void finalDecisionAndIntentRollbackTogether() {
+        var repository = new OrderRepository("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        var order = new OrderDTO(UUID.randomUUID().toString(), "1", "2", 1,
+                new BigDecimal("1.00"), "NEW", "order-service");
+        repository.create(order);
+        order.setOrderStatus("COMPLETED");
+        assertThrows(IllegalStateException.class, () -> repository.saveWithIntent(order, null, "{}"));
+        assertEquals("NEW", repository.findById(order.getOrderId()).getOrderStatus());
+        assertTrue(repository.pendingIntents().isEmpty());
+        repository.saveWithIntent(order, "order-topic", "{}");
+        assertEquals("COMPLETED", repository.findById(order.getOrderId()).getOrderStatus());
+        assertEquals(order.getOrderId(), repository.pendingIntents().get(0).correlationId());
+    }
+
 }

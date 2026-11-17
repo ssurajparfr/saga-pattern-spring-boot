@@ -40,6 +40,8 @@ class DecimalWorkflowTest {
         var sent = org.mockito.ArgumentCaptor.forClass(String.class);
         verify(kafka).send(eq("order-result-topic"), eq("11111111-1111-4111-8111-111111111111"), sent.capture());
         assertTrue(mapper.readTree(sent.getValue()).get("productPrice").isNumber());
+        assertEquals("11111111-1111-4111-8111-111111111111", mapper.readTree(sent.getValue()).get("orderId").asText());
+        assertEquals("ACCEPT", mapper.readTree(sent.getValue()).get("orderStatus").asText());
         consumer.onOrderEventReceived(event.replace("NEW", "ROLLBACK"));
         assertEquals(new BigDecimal("100.00"), amount(url, "available"));
         assertEquals(0, amount(url, "reserved").signum());

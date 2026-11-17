@@ -30,4 +30,25 @@ class ListenerFailureTest {
         doReturn(CompletableFuture.failedFuture(new IllegalStateException("secret"))).when(kafka).send(anyString(), anyString(), anyString());
         assertThrows(IllegalStateException.class, () -> consumer.onOrderResultEventReceived("{bad secret"));
     }
+    @Test void malformedCasesAreCorrelatedAndDoNotLeakPayload() {
+        var mapper = new ObjectMapper();
+        @SuppressWarnings("unchecked") KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
+        when(kafka.send(anyString(), anyString(), anyString())).thenReturn(CompletableFuture.completedFuture(null));
+        var repository = mock(OrderRepository.class);
+        var consumer = new KafkaConsumer(kafka, repository, mapper);
+        var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(KafkaConsumer.class);
+        var appender = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        appender.start(); logger.addAppender(appender);
+        try {
+            for (String invalid : new String[]{"{secret-marker", EVENT.replace("\"orderId\":\"" + ID + "\",", ""),
+                    EVENT.replace(ID, "unsafe-secret-marker"), EVENT.replace("\"productCount\":1,", ""),
+                    EVENT.replace("1.00", "0")}) {
+                consumer.onOrderResultEventReceived(invalid);
+            }
+            verifyNoInteractions(repository);
+            verify(kafka, times(5)).send(eq("order-dead-letter-topic"), argThat(CorrelationId::isSafe), argThat(payload -> !payload.contains("secret-marker")));
+            assertTrue(appender.list.stream().noneMatch(event -> event.getFormattedMessage().contains("secret-marker")));
+        } finally { logger.detachAppender(appender); }
+    }
+
 }

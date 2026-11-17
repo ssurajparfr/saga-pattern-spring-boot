@@ -37,6 +37,8 @@ class InventoryWorkflowTest {
         var sent = org.mockito.ArgumentCaptor.forClass(String.class);
         verify(kafka).send(eq("order-result-topic"), eq("11111111-1111-4111-8111-111111111111"), sent.capture());
         assertTrue(mapper.readTree(sent.getValue()).get("productPrice").isNumber());
+        assertEquals("11111111-1111-4111-8111-111111111111", mapper.readTree(sent.getValue()).get("orderId").asText());
+        assertEquals("ACCEPT", mapper.readTree(sent.getValue()).get("orderStatus").asText());
         var reopened = new InventoryRepository(url);
         try (var connection = DriverManager.getConnection(url, "sa", ""); var statement = connection.createStatement(); var rows = statement.executeQuery("SELECT available, reserved FROM inventory WHERE product_id = '0'")) {
             assertTrue(rows.next()); assertEquals(99, rows.getInt(1)); assertEquals(1, rows.getInt(2));
