@@ -78,6 +78,26 @@ class CoordinatorConcurrencyTest {
     }
 
     @Test
+    void correlatedNewAndParticipantResultsProduceCorrelatedFinal() throws Exception {
+        OrderRepository repository = new OrderRepository("jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        @SuppressWarnings("unchecked") KafkaTemplate<String, String> template = mock(KafkaTemplate.class);
+        when(template.send(anyString(), anyString(), anyString())).thenReturn(CompletableFuture.completedFuture(null));
+        ObjectMapper mapper = new ObjectMapper();
+        var initial = order("NEW", "order-service");
+        repository.createWithIntent(initial, "order-topic", mapper.writeValueAsString(initial));
+        new io.github.ufukhalis.orderservice.service.OutboxDispatcher(repository, template).dispatch();
+        var consumer = new KafkaConsumer(template, repository, mapper);
+        consumer.onOrderResultEventReceived(mapper.writeValueAsString(order("ACCEPT", "inventory-service")));
+        consumer.onOrderResultEventReceived(mapper.writeValueAsString(order("ACCEPT", "payment-service")));
+        var payloads = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(template, times(2)).send(eq("order-topic"), eq(initial.getOrderId()), payloads.capture());
+        assertThat(mapper.readTree(payloads.getAllValues().get(0)).get("orderId").asText()).isEqualTo(initial.getOrderId());
+        assertThat(mapper.readTree(payloads.getAllValues().get(0)).get("orderStatus").asText()).isEqualTo("NEW");
+        assertThat(mapper.readTree(payloads.getAllValues().get(1)).get("orderId").asText()).isEqualTo(initial.getOrderId());
+        assertThat(mapper.readTree(payloads.getAllValues().get(1)).get("orderStatus").asText()).isEqualTo("COMPLETED");
+    }
+
+    @Test
     void simultaneousResultsHaveOneTerminalDecision() throws Exception {
         OrderRepository repository = new OrderRepository("jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
         @SuppressWarnings("unchecked") KafkaTemplate<String, String> template = mock(KafkaTemplate.class);
