@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.ufukhalis.paymentservice.model.OrderDTO;
 import io.github.ufukhalis.paymentservice.repository.PaymentRepository;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -26,6 +27,11 @@ public class PaymentService {
                     order.setSourceService("payment-service");
                     return toJson(order);
                 });
+        dispatcher.dispatch();
+    }
+
+    @Scheduled(initialDelay = 1000, fixedDelay = 30000)
+    public void recoverPending() {
         dispatcher.dispatch();
     }
 

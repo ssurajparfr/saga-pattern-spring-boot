@@ -19,7 +19,7 @@ public class OutboxDispatcher {
         this.template = template;
     }
 
-    public void dispatch() {
+    public synchronized void dispatch() {
         for (var intent : repository.pendingIntents()) {
             for (int attempt = 1; attempt <= ATTEMPTS; attempt++) {
                 try {

@@ -8,6 +8,7 @@ import io.github.ufukhalis.orderservice.repository.OrderRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -37,6 +38,11 @@ public class OrderService {
 
     public List<OrderDTO> getOrders() {
         return orderRepository.findAll();
+    }
+
+    @Scheduled(initialDelay = 1000, fixedDelay = 30000)
+    public void recoverPending() {
+        dispatcher.dispatch();
     }
 
     private String toJson(OrderDTO order) {
