@@ -20,7 +20,14 @@ public class OutboxDispatcher {
     }
 
     public synchronized void dispatch() {
-        for (var intent : repository.pendingIntents()) {
+        java.util.List<PaymentRepository.Intent> pending;
+        try {
+            pending = repository.pendingIntents();
+        } catch (RuntimeException e) {
+            logger.warn("Outbox read failed outcome=pending");
+            return;
+        }
+        for (var intent : pending) {
             for (int attempt = 1; attempt <= ATTEMPTS; attempt++) {
                 try {
                     template.send(intent.destination(), intent.key(), intent.payload()).get(5, TimeUnit.SECONDS);

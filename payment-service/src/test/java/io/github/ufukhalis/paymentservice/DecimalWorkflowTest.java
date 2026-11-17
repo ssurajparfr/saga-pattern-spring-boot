@@ -45,6 +45,23 @@ class DecimalWorkflowTest {
         service.recoverPending();
         assertTrue(repository.pendingIntents().isEmpty());
     }
+    @Test void committedReservationIsNotRetriedWhenOutboxReadFails() throws Exception {
+        String url = "jdbc:h2:file:" + directory.resolve("read-failure");
+        var repository = spy(new PaymentRepository(url));
+        doThrow(new IllegalStateException("private details")).doCallRealMethod().when(repository).pendingIntents();
+        KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
+        var mapper = new ObjectMapper();
+        var service = new PaymentService(kafka, mapper, repository);
+        var consumer = new KafkaConsumer(service, mapper, new DeadLetterHandler(kafka, mapper));
+        consumer.onOrderEventReceived("{\"orderId\":\"11111111-1111-4111-8111-111111111111\",\"userId\":\"0\",\"productId\":\"0\",\"productCount\":1,\"productPrice\":1.00,\"orderStatus\":\"NEW\",\"sourceService\":\"order-service\"}");
+        verify(repository, times(1)).reserveWithIntent(anyString(), any(), anyString(), anyString(), any());
+        assertEquals(1, repository.pendingIntents().size());
+        verifyNoInteractions(kafka);
+        assertEquals(new BigDecimal("1.00"), amount(url, "reserved"));
+        when(kafka.send(anyString(), anyString(), anyString())).thenReturn(java.util.concurrent.CompletableFuture.completedFuture(null));
+        service.recoverPending();
+        assertTrue(repository.pendingIntents().isEmpty());
+    }
     @Test void reservationRollbackAndCompletion() throws Exception {
         KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
         when(kafka.send(anyString(), anyString(), anyString())).thenReturn(java.util.concurrent.CompletableFuture.completedFuture(null));
