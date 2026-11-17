@@ -64,9 +64,11 @@ and retains unacknowledged intent. It starts one second after startup and repeat
 30 seconds after each cycle, as well as dispatching after new intent. Logs show
 safe order UUID, attempt, acknowledgement or pending/exhausted outcome. Retained
 intent is retried automatically; outbox read failures are logged without retrying
-the committed transition. Order creation requests dispatch asynchronously, and an
-unacknowledged order event blocks later events for that order. A crash after acknowledgement can duplicate an
-event. The coordinator's response aggregation remains in memory and is lost on
+the committed transition. Order creation, participants and coordinator finalization
+request dispatch asynchronously. Each cycle selects at most 100 earliest-per-order
+intents and rotates through the backlog; later intents for an order wait for a
+subsequent cycle. An unacknowledged order event blocks later events for that
+order. A crash after acknowledgement can duplicate an event. The coordinator's response aggregation remains in memory and is lost on
 restart; full saga recovery, deduplication and exactly-once delivery are absent.
 
 Listeners make up to three processing attempts, then publish a safe correlation

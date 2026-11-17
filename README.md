@@ -80,7 +80,11 @@ per cycle, waiting up to five seconds for each Kafka acknowledgement. Logs ident
 the correlation, attempt and acknowledged or pending outcome. Unacknowledged
 intent stays in the local store: a recovery cycle starts one second after startup
 and repeats 30 seconds after each cycle, in addition to dispatch after a new
-intent. Order creation triggers delivery asynchronously after the commit; an outbox
+intent. Order creation, participant processing and coordinator finalization trigger
+delivery asynchronously after commit, so listener threads do not wait behind
+a slow recovery. Each cycle selects at most 100 earliest-per-order intents;
+its cursor rotates through the backlog so persistent failures do not starve
+other orders. Later intents for an order wait for a subsequent cycle. An outbox
 read failure is logged and left for recovery rather than retrying a committed
 business transition. An unacknowledged order event blocks later events for that
 order until a later cycle acknowledges it. Use the same store URL after restart.

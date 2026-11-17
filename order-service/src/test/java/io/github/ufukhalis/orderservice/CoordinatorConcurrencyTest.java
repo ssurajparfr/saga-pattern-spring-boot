@@ -43,11 +43,11 @@ class CoordinatorConcurrencyTest {
             assertThat(consumer.responsesFor("11111111-1111-4111-8111-111111111111")).containsEntry("inventory-service", status);
             assertThat(repository.findById("11111111-1111-4111-8111-111111111111").getOrderStatus()).isEqualTo(status.equals("REJECT") ? "CANCELLED" : "WAITING");
             if (status.equals("REJECT")) {
-                verify(template).send(eq("order-topic"), eq("11111111-1111-4111-8111-111111111111"), anyString());
+                verify(template, timeout(5000)).send(eq("order-topic"), eq("11111111-1111-4111-8111-111111111111"), anyString());
             } else {
                 consumer.onOrderResultEventReceived(mapper.writeValueAsString(order("ACCEPT", "payment-service")));
                 assertThat(repository.findById("11111111-1111-4111-8111-111111111111").getOrderStatus()).isEqualTo("COMPLETED");
-                verify(template).send(eq("order-topic"), eq("11111111-1111-4111-8111-111111111111"), anyString());
+                verify(template, timeout(5000)).send(eq("order-topic"), eq("11111111-1111-4111-8111-111111111111"), anyString());
             }
         }
     }
@@ -90,7 +90,7 @@ class CoordinatorConcurrencyTest {
         consumer.onOrderResultEventReceived(mapper.writeValueAsString(new OrderDTO(initial.getOrderId(), "0", "0", 1, new BigDecimal("0.10"), "ACCEPT", "inventory-service")));
         consumer.onOrderResultEventReceived(mapper.writeValueAsString(new OrderDTO(initial.getOrderId(), "0", "0", 1, new BigDecimal("0.10"), "ACCEPT", "payment-service")));
         var payloads = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(template, times(2)).send(eq("order-topic"), eq(initial.getOrderId()), payloads.capture());
+        verify(template, timeout(5000).times(2)).send(eq("order-topic"), eq(initial.getOrderId()), payloads.capture());
         assertThat(mapper.readTree(payloads.getAllValues().get(0)).get("orderId").asText()).isEqualTo(initial.getOrderId());
         assertThat(mapper.readTree(payloads.getAllValues().get(0)).get("orderStatus").asText()).isEqualTo("NEW");
         assertThat(mapper.readTree(payloads.getAllValues().get(1)).get("orderId").asText()).isEqualTo(initial.getOrderId());
@@ -113,7 +113,7 @@ class CoordinatorConcurrencyTest {
             consumer.onOrderResultEventReceived(mapper.writeValueAsString(order(result, "payment-service")));
             assertThat(repository.pendingIntents()).hasSize(1);
             assertThat(repository.pendingIntents().get(0).correlationId()).isEqualTo("11111111-1111-4111-8111-111111111111");
-            verify(template, times(3)).send(eq("order-topic"), eq("11111111-1111-4111-8111-111111111111"), anyString());
+            verify(template, timeout(5000).times(3)).send(eq("order-topic"), eq("11111111-1111-4111-8111-111111111111"), anyString());
             doReturn(CompletableFuture.completedFuture(null)).when(template).send(anyString(), anyString(), anyString());
             new io.github.ufukhalis.orderservice.service.OrderService(repository, template, mapper).recoverPending();
             assertThat(repository.pendingIntents()).isEmpty();
@@ -137,7 +137,7 @@ class CoordinatorConcurrencyTest {
         race(consumer, payment, payment);
         assertThat(repository.findById("11111111-1111-4111-8111-111111111111").getOrderStatus()).isEqualTo("COMPLETED");
         assertThat(consumer.responsesFor("11111111-1111-4111-8111-111111111111")).hasSize(2);
-        verify(template, times(1)).send(eq("order-topic"), eq("11111111-1111-4111-8111-111111111111"), anyString());
+        verify(template, timeout(5000).times(1)).send(eq("order-topic"), eq("11111111-1111-4111-8111-111111111111"), anyString());
     }
 
     private static OrderDTO order(String status, String source) {

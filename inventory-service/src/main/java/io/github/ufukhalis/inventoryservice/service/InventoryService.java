@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class InventoryService {
     private final OutboxDispatcher dispatcher;
+    private final java.util.concurrent.atomic.AtomicBoolean dispatching = new java.util.concurrent.atomic.AtomicBoolean();
     private final ObjectMapper objectMapper;
     private final InventoryRepository inventoryDB;
 
@@ -28,7 +29,19 @@ public class InventoryService {
                     order.setSourceService("inventory-service");
                     return toJson(order);
                 });
-        dispatcher.dispatch();
+        requestDispatch();
+    }
+
+    private void requestDispatch() {
+        if (dispatching.compareAndSet(false, true)) {
+            Thread.ofVirtual().start(() -> {
+                try {
+                    dispatcher.dispatch();
+                } finally {
+                    dispatching.set(false);
+                }
+            });
+        }
     }
 
     @Scheduled(initialDelay = 1000, fixedDelay = 30000)

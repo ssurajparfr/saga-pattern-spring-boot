@@ -68,11 +68,11 @@ class OrderCreationOutboxTest {
     @Test
     void failedPostCommitReadKeepsCreatedOrderAndIntent() {
         var repository = spy(new OrderRepository("jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1"));
-        doThrow(new IllegalStateException("private details")).doCallRealMethod().when(repository).pendingIntents();
+        doThrow(new IllegalStateException("private details")).doCallRealMethod().when(repository).pendingBatch(anyLong(), anyInt());
         @SuppressWarnings("unchecked") KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
         var service = new OrderService(repository, kafka, new ObjectMapper());
         service.createOrder(new CreateOrderRequest("user", "product", new BigDecimal("1.00"), 1));
-        verify(repository, timeout(5000)).pendingIntents();
+        verify(repository, timeout(5000)).pendingBatch(anyLong(), anyInt());
         assertEquals(1, repository.findAll().size());
         assertEquals(1, repository.pendingIntents().size());
         verifyNoInteractions(kafka);

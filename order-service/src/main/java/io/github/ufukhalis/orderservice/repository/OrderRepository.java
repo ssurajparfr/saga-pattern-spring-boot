@@ -43,6 +43,25 @@ public class OrderRepository {
         }
     }
 
+    public java.util.List<Intent> pendingBatch(long afterId, int limit) {
+        String sql = "SELECT o.* FROM outbox o WHERE o.id > ? AND NOT EXISTS "
+                + "(SELECT 1 FROM outbox earlier WHERE earlier.correlation_id = o.correlation_id AND earlier.id < o.id) "
+                + "ORDER BY o.id LIMIT ?";
+        try (var connection = connect();
+             var statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, afterId);
+            statement.setInt(2, limit);
+            try (var rows = statement.executeQuery()) {
+                var intents = new java.util.ArrayList<Intent>();
+                while (rows.next()) intents.add(new Intent(rows.getLong("id"), rows.getString("correlation_id"),
+                        rows.getString("destination"), rows.getString("message_key"), rows.getString("payload")));
+                return intents;
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Cannot read publication intents", e);
+        }
+    }
+
     public void removeIntent(long id) {
         try (Connection connection = connect(); var statement = connection.prepareStatement("DELETE FROM outbox WHERE id = ?")) {
             statement.setLong(1, id);

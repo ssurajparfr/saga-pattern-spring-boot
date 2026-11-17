@@ -11,6 +11,8 @@ import java.util.concurrent.TimeUnit;
 public class OutboxDispatcher {
     private static final Logger logger = LoggerFactory.getLogger(OutboxDispatcher.class);
     private static final int ATTEMPTS = 3;
+    private static final int BATCH_SIZE = 100;
+    private long cursor;
     private final InventoryRepository repository;
     private final KafkaTemplate<String, String> template;
 
@@ -22,12 +24,17 @@ public class OutboxDispatcher {
     public synchronized void dispatch() {
         java.util.List<InventoryRepository.Intent> pending;
         try {
-            pending = repository.pendingIntents();
+            pending = repository.pendingBatch(cursor, BATCH_SIZE);
+            if (pending.isEmpty() && cursor != 0) {
+                cursor = 0;
+                pending = repository.pendingBatch(cursor, BATCH_SIZE);
+            }
         } catch (RuntimeException e) {
             logger.warn("Outbox read failed outcome=pending");
             return;
         }
         for (var intent : pending) {
+            cursor = intent.id();
             for (int attempt = 1; attempt <= ATTEMPTS; attempt++) {
                 try {
                     template.send(intent.destination(), intent.key(), intent.payload()).get(5, TimeUnit.SECONDS);

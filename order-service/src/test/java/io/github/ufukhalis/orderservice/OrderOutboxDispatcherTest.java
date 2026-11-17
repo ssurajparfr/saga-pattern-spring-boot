@@ -70,6 +70,7 @@ class OrderOutboxDispatcherTest {
         assertEquals(2, repository.pendingIntents().size());
         when(kafka.send(anyString(), anyString(), anyString())).thenReturn(CompletableFuture.completedFuture(null));
         dispatcher.dispatch();
+        dispatcher.dispatch();
         var calls = inOrder(kafka);
         calls.verify(kafka, times(4)).send("order-topic", id, "NEW");
         calls.verify(kafka).send("order-topic", id, "ROLLBACK");

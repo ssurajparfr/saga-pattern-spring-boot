@@ -90,12 +90,12 @@ public class KafkaConsumer {
             order.setOrderStatus("CANCELLED");
             orderRepository.saveWithIntent(order, "order-topic", result);
             responses.computeIfAbsent(order.getOrderId(), key -> new HashMap<>()).put(source, status);
-            orderService.recoverPending();
+            orderService.requestDispatch();
         } else if (recorded.size() + 1 == PARTICIPANTS.size()) {
             order.setOrderStatus("COMPLETED");
             orderRepository.saveWithIntent(order, "order-topic", toJson(order));
             responses.computeIfAbsent(order.getOrderId(), key -> new HashMap<>()).put(source, status);
-            orderService.recoverPending();
+            orderService.requestDispatch();
         } else {
             order.setOrderStatus("WAITING");
             orderRepository.save(order);
