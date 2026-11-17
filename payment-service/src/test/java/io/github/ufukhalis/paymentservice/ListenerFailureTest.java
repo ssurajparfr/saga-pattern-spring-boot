@@ -30,6 +30,10 @@ class ListenerFailureTest {
         consumer.onOrderEventReceived(EVENT);
         verify(service, times(3)).reservePayment(any());
         verify(kafka).send(eq("order-dead-letter-topic"), eq(ID), contains("processing-exhausted"));
+        clearInvocations(kafka, service);
+        consumer.onOrderEventReceived(EVENT.replace(ID, "unsafe-secret"));
+        verifyNoInteractions(service);
+        verify(kafka).send(eq("order-dead-letter-topic"), argThat(CorrelationId::isSafe), argThat(payload -> !payload.contains("secret")));
         clearInvocations(kafka);
         doReturn(CompletableFuture.failedFuture(new IllegalStateException("secret"))).when(kafka).send(anyString(), anyString(), anyString());
         assertThrows(IllegalStateException.class, () -> consumer.onOrderEventReceived("{bad secret"));
