@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -26,11 +27,17 @@ class CoordinatorConcurrencyTest {
         for (String status : List.of("ACCEPT", "REJECT")) {
             OrderRepository repository = spy(new OrderRepository("jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1"));
             @SuppressWarnings("unchecked") KafkaTemplate<String, String> template = mock(KafkaTemplate.class);
+            when(template.send(anyString(), anyString(), anyString())).thenReturn(CompletableFuture.completedFuture(null));
             ObjectMapper mapper = new ObjectMapper();
             KafkaConsumer consumer = new KafkaConsumer(template, repository, mapper);
             repository.create(order("NEW", "order-service"));
             String message = mapper.writeValueAsString(order(status, "inventory-service"));
-            doThrow(new IllegalStateException("transient save failure")).doCallRealMethod().when(repository).save(any());
+            if (status.equals("REJECT")) {
+                doThrow(new IllegalStateException("transient save failure")).doCallRealMethod()
+                        .when(repository).saveWithIntent(any(), anyString(), anyString());
+            } else {
+                doThrow(new IllegalStateException("transient save failure")).doCallRealMethod().when(repository).save(any());
+            }
 
             assertThatThrownBy(() -> consumer.onOrderResultEventReceived(message)).isInstanceOf(IllegalStateException.class);
             assertThat(repository.findById("id").getOrderStatus()).isEqualTo("NEW");
@@ -77,6 +84,7 @@ class CoordinatorConcurrencyTest {
     void simultaneousResultsHaveOneTerminalDecision() throws Exception {
         OrderRepository repository = new OrderRepository("jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
         @SuppressWarnings("unchecked") KafkaTemplate<String, String> template = mock(KafkaTemplate.class);
+        when(template.send(anyString(), anyString(), anyString())).thenReturn(CompletableFuture.completedFuture(null));
         ObjectMapper mapper = new ObjectMapper();
         KafkaConsumer consumer = new KafkaConsumer(template, repository, mapper);
         repository.save(order("NEW", "order-service"));

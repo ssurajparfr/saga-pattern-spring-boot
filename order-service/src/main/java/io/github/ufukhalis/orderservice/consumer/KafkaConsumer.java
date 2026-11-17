@@ -6,6 +6,8 @@ import com.fasterxml.jackson.core.JsonToken;
 import io.github.ufukhalis.orderservice.model.OrderDTO;
 import io.github.ufukhalis.orderservice.model.PriceRules;
 import io.github.ufukhalis.orderservice.repository.OrderRepository;
+import io.github.ufukhalis.orderservice.service.OrderService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -21,7 +23,7 @@ import java.util.Set;
 @Component
 public class KafkaConsumer {
     private static final Logger logger = LoggerFactory.getLogger(KafkaConsumer.class);
-    private final KafkaTemplate<String, String> template;
+    private final OrderService orderService;
     private final OrderRepository orderRepository;
     private final ObjectMapper objectMapper;
     private final Map<String, Map<String, String>> responses = new HashMap<>();
@@ -30,7 +32,13 @@ public class KafkaConsumer {
 
     public KafkaConsumer(KafkaTemplate<String, String> template, OrderRepository orderRepository,
                          ObjectMapper objectMapper) {
-        this.template = template;
+        this(template, orderRepository, objectMapper, new OrderService(orderRepository, template, objectMapper));
+    }
+
+    @Autowired
+    public KafkaConsumer(KafkaTemplate<String, String> template, OrderRepository orderRepository,
+                         ObjectMapper objectMapper, OrderService orderService) {
+        this.orderService = orderService;
         this.orderRepository = orderRepository;
         this.objectMapper = objectMapper;
     }
@@ -60,14 +68,14 @@ public class KafkaConsumer {
             order.setOrderStatus("ROLLBACK");
             String result = toJson(order);
             order.setOrderStatus("CANCELLED");
-            orderRepository.save(order);
+            orderRepository.saveWithIntent(order, "order-topic", result);
             responses.computeIfAbsent(order.getOrderId(), key -> new HashMap<>()).put(source, status);
-            template.send("order-topic", order.getOrderId(), result);
+            orderService.recoverPending();
         } else if (recorded.size() + 1 == PARTICIPANTS.size()) {
             order.setOrderStatus("COMPLETED");
-            orderRepository.save(order);
+            orderRepository.saveWithIntent(order, "order-topic", toJson(order));
             responses.computeIfAbsent(order.getOrderId(), key -> new HashMap<>()).put(source, status);
-            template.send("order-topic", order.getOrderId(), toJson(order));
+            orderService.recoverPending();
         } else {
             order.setOrderStatus("WAITING");
             orderRepository.save(order);
