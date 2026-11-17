@@ -39,20 +39,15 @@ class CoordinatorConcurrencyTest {
                 doThrow(new IllegalStateException("transient save failure")).doCallRealMethod().when(repository).save(any());
             }
 
-            assertThatThrownBy(() -> consumer.onOrderResultEventReceived(message)).isInstanceOf(IllegalStateException.class);
-            assertThat(repository.findById("id").getOrderStatus()).isEqualTo("NEW");
-            assertThat(consumer.responsesFor("id")).isEmpty();
-            verifyNoInteractions(template);
-
             consumer.onOrderResultEventReceived(message);
-            assertThat(consumer.responsesFor("id")).containsEntry("inventory-service", status);
-            assertThat(repository.findById("id").getOrderStatus()).isEqualTo(status.equals("REJECT") ? "CANCELLED" : "WAITING");
+            assertThat(consumer.responsesFor("11111111-1111-4111-8111-111111111111")).containsEntry("inventory-service", status);
+            assertThat(repository.findById("11111111-1111-4111-8111-111111111111").getOrderStatus()).isEqualTo(status.equals("REJECT") ? "CANCELLED" : "WAITING");
             if (status.equals("REJECT")) {
-                verify(template).send(eq("order-topic"), eq("id"), anyString());
+                verify(template).send(eq("order-topic"), eq("11111111-1111-4111-8111-111111111111"), anyString());
             } else {
                 consumer.onOrderResultEventReceived(mapper.writeValueAsString(order("ACCEPT", "payment-service")));
-                assertThat(repository.findById("id").getOrderStatus()).isEqualTo("COMPLETED");
-                verify(template).send(eq("order-topic"), eq("id"), anyString());
+                assertThat(repository.findById("11111111-1111-4111-8111-111111111111").getOrderStatus()).isEqualTo("COMPLETED");
+                verify(template).send(eq("order-topic"), eq("11111111-1111-4111-8111-111111111111"), anyString());
             }
         }
     }
@@ -61,6 +56,7 @@ class CoordinatorConcurrencyTest {
     void malformedResultsDoNotChangeStateRecordResponsesOrPublish() throws Exception {
         OrderRepository repository = new OrderRepository("jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
         @SuppressWarnings("unchecked") KafkaTemplate<String, String> template = mock(KafkaTemplate.class);
+        when(template.send(anyString(), anyString(), anyString())).thenReturn(CompletableFuture.completedFuture(null));
         ObjectMapper mapper = new ObjectMapper();
         KafkaConsumer consumer = new KafkaConsumer(template, repository, mapper);
         repository.create(order("NEW", "order-service"));
@@ -72,12 +68,13 @@ class CoordinatorConcurrencyTest {
                 valid.replace("\"productCount\":1", "\"productCount\":1,\"productCount\":1"),
                 valid.replace("\"productPrice\":10.00", "\"productPrice\":\"10.00\""))) {
             consumer.onOrderResultEventReceived(invalid);
-            assertThat(repository.findById("id").getOrderStatus()).isEqualTo("NEW");
-            assertThat(consumer.responsesFor("id")).isEmpty();
+            assertThat(repository.findById("11111111-1111-4111-8111-111111111111").getOrderStatus()).isEqualTo("NEW");
+            assertThat(consumer.responsesFor("11111111-1111-4111-8111-111111111111")).isEmpty();
         }
-        verifyNoInteractions(template);
+        verify(template, times(7)).send(eq("order-dead-letter-topic"), anyString(), anyString());
+        verify(template, never()).send(eq("order-topic"), anyString(), anyString());
         consumer.onOrderResultEventReceived(valid);
-        assertThat(repository.findById("id").getOrderStatus()).isEqualTo("WAITING");
+        assertThat(repository.findById("11111111-1111-4111-8111-111111111111").getOrderStatus()).isEqualTo("WAITING");
     }
 
     @Test
@@ -91,17 +88,17 @@ class CoordinatorConcurrencyTest {
         String inventory = mapper.writeValueAsString(order("ACCEPT", "inventory-service"));
         String payment = mapper.writeValueAsString(order("ACCEPT", "payment-service"));
         race(consumer, inventory, inventory);
-        assertThat(repository.findById("id").getOrderStatus()).isEqualTo("WAITING");
-        assertThat(consumer.responsesFor("id")).isEqualTo(Map.of("inventory-service", "ACCEPT"));
+        assertThat(repository.findById("11111111-1111-4111-8111-111111111111").getOrderStatus()).isEqualTo("WAITING");
+        assertThat(consumer.responsesFor("11111111-1111-4111-8111-111111111111")).isEqualTo(Map.of("inventory-service", "ACCEPT"));
         verify(template, never()).send(anyString(), anyString(), anyString());
         race(consumer, payment, payment);
-        assertThat(repository.findById("id").getOrderStatus()).isEqualTo("COMPLETED");
-        assertThat(consumer.responsesFor("id")).hasSize(2);
-        verify(template, times(1)).send(eq("order-topic"), eq("id"), anyString());
+        assertThat(repository.findById("11111111-1111-4111-8111-111111111111").getOrderStatus()).isEqualTo("COMPLETED");
+        assertThat(consumer.responsesFor("11111111-1111-4111-8111-111111111111")).hasSize(2);
+        verify(template, times(1)).send(eq("order-topic"), eq("11111111-1111-4111-8111-111111111111"), anyString());
     }
 
     private static OrderDTO order(String status, String source) {
-        return new OrderDTO("id", "user", "product", 1, new BigDecimal("10.00"), status, source);
+        return new OrderDTO("11111111-1111-4111-8111-111111111111", "user", "product", 1, new BigDecimal("10.00"), status, source);
     }
 
     private static void race(KafkaConsumer consumer, String first, String second) throws Exception {

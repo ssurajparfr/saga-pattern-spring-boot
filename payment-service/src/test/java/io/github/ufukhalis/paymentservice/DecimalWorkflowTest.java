@@ -2,6 +2,7 @@ package io.github.ufukhalis.paymentservice;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.ufukhalis.paymentservice.consumer.KafkaConsumer;
+import io.github.ufukhalis.paymentservice.consumer.DeadLetterHandler;
 import io.github.ufukhalis.paymentservice.repository.PaymentRepository;
 import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Path;
@@ -31,13 +32,13 @@ class DecimalWorkflowTest {
         var mapper = new ObjectMapper();
         String url = "jdbc:h2:file:" + directory.resolve("payment");
         var service = new PaymentService(kafka, mapper, new PaymentRepository(url));
-        var consumer = new KafkaConsumer(service, mapper);
-        String event = "{\"orderId\":\"o1\",\"userId\":\"0\",\"productId\":\"0\",\"productCount\":1,\"productPrice\":0.10,\"orderStatus\":\"NEW\",\"sourceService\":\"order-service\"}";
+        var consumer = new KafkaConsumer(service, mapper, new DeadLetterHandler(kafka, mapper));
+        String event = "{\"orderId\":\"11111111-1111-4111-8111-111111111111\",\"userId\":\"0\",\"productId\":\"0\",\"productCount\":1,\"productPrice\":0.10,\"orderStatus\":\"NEW\",\"sourceService\":\"order-service\"}";
         consumer.onOrderEventReceived(event);
         assertEquals(new BigDecimal("99.90"), amount(url, "available"));
         assertEquals(new BigDecimal("0.10"), amount(url, "reserved"));
         var sent = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(kafka).send(eq("order-result-topic"), eq("o1"), sent.capture());
+        verify(kafka).send(eq("order-result-topic"), eq("11111111-1111-4111-8111-111111111111"), sent.capture());
         assertTrue(mapper.readTree(sent.getValue()).get("productPrice").isNumber());
         consumer.onOrderEventReceived(event.replace("NEW", "ROLLBACK"));
         assertEquals(new BigDecimal("100.00"), amount(url, "available"));
@@ -49,7 +50,7 @@ class DecimalWorkflowTest {
         clearInvocations(kafka);
         consumer.onOrderEventReceived(event.replace("0.10", "1e1000000000"));
         assertEquals(new BigDecimal("99.90"), amount(url, "available"));
-        verifyNoInteractions(kafka);
+        verify(kafka).send(eq("order-dead-letter-topic"), eq("11111111-1111-4111-8111-111111111111"), anyString());
     }
     private BigDecimal amount(String url, String column) throws Exception {
         try (var c = DriverManager.getConnection(url, "sa", ""); var s = c.createStatement(); var r = s.executeQuery("SELECT " + column + " FROM payments WHERE user_id = '0'")) {
