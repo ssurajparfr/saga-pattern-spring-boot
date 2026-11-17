@@ -24,9 +24,9 @@ cd order-service && ./mvnw -q test
 cd payment-service && ./mvnw -q test
 ```
 
-The order-service suite uses an embedded Kafka broker to characterize the real
-coordinator with simulated participant events; it does not test real reservations.
-No external Kafka broker is required.
+The suites use embedded Kafka for listener-offset tests. The order suite also
+characterizes the real coordinator with simulated participant events; that test
+does not exercise real participant reservations. No external broker is required.
 
 These three commands are the registered factory `test_commands` for the
 `saga` alias and run on every review round. They require no running Kafka
@@ -71,7 +71,8 @@ Listeners make up to three processing attempts, then publish a safe correlation
 ID and outcome to `order-dead-letter-topic`; malformed events go there directly.
 Dead-letter sends must be acknowledged within five seconds. On failure the
 listener stops rather than committing that source record; restore Kafka and
-restart the service to retry. Logs never intentionally include invalid payloads
+restart the service to retry. When a group has no committed offset, consumers
+start at the earliest retained record. Logs never intentionally include invalid payloads
 or exception contents. Provide Kafka and the three topics (`order-topic`,
 `order-result-topic`, `order-dead-letter-topic`) before running the demo. Use
 synthetic data only; this is not production payment infrastructure.

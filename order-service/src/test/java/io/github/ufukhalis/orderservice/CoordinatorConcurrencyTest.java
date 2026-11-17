@@ -98,6 +98,29 @@ class CoordinatorConcurrencyTest {
     }
 
     @Test
+    void finalEventsRetainImmediateAndAsyncFailures() throws Exception {
+        for (String result : List.of("REJECT", "ACCEPT")) {
+            var repository = new OrderRepository("jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+            @SuppressWarnings("unchecked") KafkaTemplate<String, String> template = mock(KafkaTemplate.class);
+            when(template.send(anyString(), anyString(), anyString()))
+                    .thenThrow(new IllegalStateException("immediate"))
+                    .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("async")))
+                    .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("async")));
+            var mapper = new ObjectMapper();
+            var consumer = new KafkaConsumer(template, repository, mapper);
+            repository.create(order("NEW", "order-service"));
+            if (result.equals("ACCEPT")) consumer.onOrderResultEventReceived(mapper.writeValueAsString(order("ACCEPT", "inventory-service")));
+            consumer.onOrderResultEventReceived(mapper.writeValueAsString(order(result, "payment-service")));
+            assertThat(repository.pendingIntents()).hasSize(1);
+            assertThat(repository.pendingIntents().get(0).correlationId()).isEqualTo("11111111-1111-4111-8111-111111111111");
+            verify(template, times(3)).send(eq("order-topic"), eq("11111111-1111-4111-8111-111111111111"), anyString());
+            doReturn(CompletableFuture.completedFuture(null)).when(template).send(anyString(), anyString(), anyString());
+            new io.github.ufukhalis.orderservice.service.OrderService(repository, template, mapper).recoverPending();
+            assertThat(repository.pendingIntents()).isEmpty();
+        }
+    }
+
+    @Test
     void simultaneousResultsHaveOneTerminalDecision() throws Exception {
         OrderRepository repository = new OrderRepository("jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
         @SuppressWarnings("unchecked") KafkaTemplate<String, String> template = mock(KafkaTemplate.class);

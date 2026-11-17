@@ -26,6 +26,25 @@ class DecimalWorkflowTest {
         assertDoesNotThrow(() -> service.completePayment(order));
         verifyNoInteractions(kafka);
     }
+    @Test void participantResultRetainsImmediateAndAsyncFailures() {
+        String url = "jdbc:h2:file:" + directory.resolve("failed-result");
+        KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
+        when(kafka.send(anyString(), anyString(), anyString()))
+                .thenThrow(new IllegalStateException("immediate"))
+                .thenReturn(java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException("async")))
+                .thenReturn(java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException("async")));
+        var mapper = new ObjectMapper();
+        var repository = new PaymentRepository(url);
+        var service = new PaymentService(kafka, mapper, repository);
+        var consumer = new KafkaConsumer(service, mapper, new DeadLetterHandler(kafka, mapper));
+        consumer.onOrderEventReceived("{\"orderId\":\"11111111-1111-4111-8111-111111111111\",\"userId\":\"0\",\"productId\":\"0\",\"productCount\":1,\"productPrice\":1.00,\"orderStatus\":\"NEW\",\"sourceService\":\"order-service\"}");
+        assertEquals(1, repository.pendingIntents().size());
+        assertEquals("11111111-1111-4111-8111-111111111111", repository.pendingIntents().get(0).correlationId());
+        verify(kafka, times(3)).send(eq("order-result-topic"), anyString(), anyString());
+        doReturn(java.util.concurrent.CompletableFuture.completedFuture(null)).when(kafka).send(anyString(), anyString(), anyString());
+        service.recoverPending();
+        assertTrue(repository.pendingIntents().isEmpty());
+    }
     @Test void reservationRollbackAndCompletion() throws Exception {
         KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
         when(kafka.send(anyString(), anyString(), anyString())).thenReturn(java.util.concurrent.CompletableFuture.completedFuture(null));

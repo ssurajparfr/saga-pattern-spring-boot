@@ -87,7 +87,8 @@ are dead-lettered immediately; exhausted processing goes to the same topic.
 Dead-letter records contain a safe recovered or generated UUID and an outcome,
 not the original payload. The send must be acknowledged within five seconds.
 A failed send is logged and stops the listener without committing that source
-record; restore Kafka and restart the service to retry. Logs do not intentionally
+record; restore Kafka and restart the service to retry. A group without a
+committed offset starts at the earliest retained record. Logs do not intentionally
 include malformed payloads or exception contents.
 
 Local transaction atomicity does not extend to Kafka. A crash after Kafka
