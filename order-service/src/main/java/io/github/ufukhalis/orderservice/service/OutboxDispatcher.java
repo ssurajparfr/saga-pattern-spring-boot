@@ -20,12 +20,23 @@ public class OutboxDispatcher {
     }
 
     public synchronized void dispatch() {
-        for (var intent : repository.pendingIntents()) {
+        java.util.List<OrderRepository.Intent> pending;
+        try {
+            pending = repository.pendingIntents();
+        } catch (RuntimeException e) {
+            logger.warn("Outbox read failed outcome=pending");
+            return;
+        }
+        var blocked = new java.util.HashSet<String>();
+        for (var intent : pending) {
+            if (blocked.contains(intent.correlationId())) continue;
+            boolean delivered = false;
             for (int attempt = 1; attempt <= ATTEMPTS; attempt++) {
                 try {
                     template.send(intent.destination(), intent.key(), intent.payload()).get(5, TimeUnit.SECONDS);
                     repository.removeIntent(intent.id());
                     logger.info("Outbox acknowledged correlation={} attempt={}", intent.correlationId(), attempt);
+                    delivered = true;
                     break;
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
@@ -36,6 +47,7 @@ public class OutboxDispatcher {
                             intent.correlationId(), attempt, attempt == ATTEMPTS);
                 }
             }
+            if (!delivered) blocked.add(intent.correlationId());
         }
     }
 }

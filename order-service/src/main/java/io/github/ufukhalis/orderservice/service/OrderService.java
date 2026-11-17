@@ -20,6 +20,7 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final OutboxDispatcher dispatcher;
     private final ObjectMapper objectMapper;
+    private final java.util.concurrent.atomic.AtomicInteger dispatchRequests = new java.util.concurrent.atomic.AtomicInteger();
 
     public OrderService(OrderRepository orderRepository, KafkaTemplate<String, String> template,
                         ObjectMapper objectMapper) {
@@ -32,8 +33,20 @@ public class OrderService {
         OrderDTO order = new OrderDTO(UUID.randomUUID().toString(), request.userId(), request.productId(),
                 request.productCount(), request.productPrice(), "NEW", "order-service");
         orderRepository.createWithIntent(order, "order-topic", toJson(order));
-        dispatcher.dispatch();
+        requestDispatch();
         logger.info("Order created correlation={}", order.getOrderId());
+    }
+
+    public void requestDispatch() {
+        if (dispatchRequests.getAndIncrement() == 0) {
+            Thread.ofVirtual().start(() -> {
+                int processed = 1;
+                do {
+                    dispatcher.dispatch();
+                    processed = dispatchRequests.addAndGet(-processed);
+                } while (processed != 0);
+            });
+        }
     }
 
     public List<OrderDTO> getOrders() {

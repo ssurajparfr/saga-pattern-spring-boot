@@ -63,7 +63,9 @@ up to three attempts per cycle, waits up to five seconds for each broker result,
 and retains unacknowledged intent. It starts one second after startup and repeats
 30 seconds after each cycle, as well as dispatching after new intent. Logs show
 safe order UUID, attempt, acknowledgement or pending/exhausted outcome. Retained
-intent is retried automatically; a crash after acknowledgement can duplicate an
+intent is retried automatically; outbox read failures are logged without retrying
+the committed transition. Order creation requests dispatch asynchronously, and an
+unacknowledged order event blocks later events for that order. A crash after acknowledgement can duplicate an
 event. The coordinator's response aggregation remains in memory and is lost on
 restart; full saga recovery, deduplication and exactly-once delivery are absent.
 

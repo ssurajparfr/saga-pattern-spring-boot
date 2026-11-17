@@ -28,7 +28,7 @@ class PriceMvcTest {
                 .andExpect(status().isOk());
         }
         ArgumentCaptor<String> payload = ArgumentCaptor.forClass(String.class);
-        verify(kafka, times(3)).send(eq("order-topic"), anyString(), payload.capture());
+        verify(kafka, timeout(5000).times(3)).send(eq("order-topic"), anyString(), payload.capture());
         int i = 0;
         for (String price : new String[]{"0.01", "9999999999.99", "12.34"}) {
             var node = mapper.readTree(payload.getAllValues().get(i++)).get("productPrice");

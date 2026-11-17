@@ -53,4 +53,26 @@ class OrderOutboxDispatcherTest {
         assertTrue(reopened.pendingIntents().isEmpty());
         assertNotNull(reopened.findById(id));
     }
+    @Test
+    void preservesOrderAcrossExhaustionAndLaterRecovery() {
+        var repository = new OrderRepository("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        String id = UUID.randomUUID().toString();
+        var order = new OrderDTO(id, "1", "2", 1, new BigDecimal("1.00"), "NEW", "order-service");
+        repository.createWithIntent(order, "order-topic", "NEW");
+        order.setOrderStatus("CANCELLED");
+        repository.saveWithIntent(order, "order-topic", "ROLLBACK");
+        @SuppressWarnings("unchecked") KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
+        when(kafka.send("order-topic", id, "NEW")).thenReturn(CompletableFuture.failedFuture(new RuntimeException()));
+        var dispatcher = new OutboxDispatcher(repository, kafka);
+        dispatcher.dispatch();
+        verify(kafka, times(3)).send("order-topic", id, "NEW");
+        verify(kafka, never()).send("order-topic", id, "ROLLBACK");
+        assertEquals(2, repository.pendingIntents().size());
+        when(kafka.send(anyString(), anyString(), anyString())).thenReturn(CompletableFuture.completedFuture(null));
+        dispatcher.dispatch();
+        var calls = inOrder(kafka);
+        calls.verify(kafka, times(4)).send("order-topic", id, "NEW");
+        calls.verify(kafka).send("order-topic", id, "ROLLBACK");
+        assertTrue(repository.pendingIntents().isEmpty());
+    }
 }
