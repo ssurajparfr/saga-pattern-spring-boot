@@ -24,7 +24,9 @@ class OrderCreationOutboxTest {
         var repository = new OrderRepository(url);
         @SuppressWarnings("unchecked") KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
         when(kafka.send(anyString(), anyString(), anyString()))
-                .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("unavailable")));
+                .thenThrow(new IllegalStateException("immediate"))
+                .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("async")))
+                .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("async")));
         var mapper = new ObjectMapper();
         new OrderService(repository, kafka, mapper).createOrder(new CreateOrderRequest("user", "product", new BigDecimal("1.00"), 1));
 
@@ -35,7 +37,7 @@ class OrderCreationOutboxTest {
         verify(kafka, times(3)).send(anyString(), anyString(), anyString());
 
         var reopened = new OrderRepository(url);
-        when(kafka.send(anyString(), anyString(), anyString())).thenReturn(CompletableFuture.completedFuture(null));
+        doReturn(CompletableFuture.completedFuture(null)).when(kafka).send(anyString(), anyString(), anyString());
         new OutboxDispatcher(reopened, kafka).dispatch();
         assertTrue(reopened.pendingIntents().isEmpty());
     }

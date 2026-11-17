@@ -83,12 +83,12 @@ class CoordinatorConcurrencyTest {
         @SuppressWarnings("unchecked") KafkaTemplate<String, String> template = mock(KafkaTemplate.class);
         when(template.send(anyString(), anyString(), anyString())).thenReturn(CompletableFuture.completedFuture(null));
         ObjectMapper mapper = new ObjectMapper();
-        var initial = order("NEW", "order-service");
+        var initial = new OrderDTO("11111111-1111-4111-8111-111111111111", "0", "0", 1, new BigDecimal("0.10"), "NEW", "order-service");
         repository.createWithIntent(initial, "order-topic", mapper.writeValueAsString(initial));
         new io.github.ufukhalis.orderservice.service.OutboxDispatcher(repository, template).dispatch();
         var consumer = new KafkaConsumer(template, repository, mapper);
-        consumer.onOrderResultEventReceived(mapper.writeValueAsString(order("ACCEPT", "inventory-service")));
-        consumer.onOrderResultEventReceived(mapper.writeValueAsString(order("ACCEPT", "payment-service")));
+        consumer.onOrderResultEventReceived(mapper.writeValueAsString(new OrderDTO(initial.getOrderId(), "0", "0", 1, new BigDecimal("0.10"), "ACCEPT", "inventory-service")));
+        consumer.onOrderResultEventReceived(mapper.writeValueAsString(new OrderDTO(initial.getOrderId(), "0", "0", 1, new BigDecimal("0.10"), "ACCEPT", "payment-service")));
         var payloads = org.mockito.ArgumentCaptor.forClass(String.class);
         verify(template, times(2)).send(eq("order-topic"), eq(initial.getOrderId()), payloads.capture());
         assertThat(mapper.readTree(payloads.getAllValues().get(0)).get("orderId").asText()).isEqualTo(initial.getOrderId());
