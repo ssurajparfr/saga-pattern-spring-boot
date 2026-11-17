@@ -2,6 +2,7 @@ package io.github.ufukhalis.inventoryservice;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.ufukhalis.inventoryservice.consumer.KafkaConsumer;
+import io.github.ufukhalis.inventoryservice.consumer.DeadLetterHandler;
 import io.github.ufukhalis.inventoryservice.service.InventoryService;
 import org.junit.jupiter.api.Test;
 import static org.mockito.Mockito.*;
@@ -9,8 +10,8 @@ import static org.mockito.Mockito.*;
 class ConsumerValidationTest {
     @Test void validatesBeforeDispatch() {
         var service = mock(InventoryService.class);
-        var consumer = new KafkaConsumer(service, new ObjectMapper());
-        String valid = "{\"orderId\":\"order-1\",\"userId\":\"0\",\"productId\":\"0\",\"productCount\":1,\"productPrice\":0.10,\"orderStatus\":\"NEW\",\"sourceService\":\"order-service\"}";
+        var consumer = new KafkaConsumer(service, new ObjectMapper(), mock(DeadLetterHandler.class));
+        String valid = "{\"orderId\":\"11111111-1111-4111-8111-111111111111\",\"userId\":\"0\",\"productId\":\"0\",\"productCount\":1,\"productPrice\":0.10,\"orderStatus\":\"NEW\",\"sourceService\":\"order-service\"}";
         consumer.onOrderEventReceived(valid);
         verify(service).reserveInventory(any());
         clearInvocations(service);
@@ -56,11 +57,11 @@ class ConsumerValidationTest {
         appender.start();
         logger.addAppender(appender);
         try {
-            var consumer = new KafkaConsumer(mock(InventoryService.class), new ObjectMapper());
-            String payload = "{\"orderId\":\"safe-123\",\"private\":\"secret-marker\"}";
+            var consumer = new KafkaConsumer(mock(InventoryService.class), new ObjectMapper(), new DeadLetterHandler(mock(org.springframework.kafka.core.KafkaTemplate.class, invocation -> java.util.concurrent.CompletableFuture.completedFuture(null)), new ObjectMapper()));
+            String payload = "{\"orderId\":\"11111111-1111-4111-8111-111111111111\",\"private\":\"secret-marker\"}";
             consumer.onOrderEventReceived(payload);
             String message = appender.list.get(0).getFormattedMessage();
-            org.junit.jupiter.api.Assertions.assertTrue(message.contains("safe-123"));
+            org.junit.jupiter.api.Assertions.assertTrue(message.contains("11111111-1111-4111-8111-111111111111"));
             org.junit.jupiter.api.Assertions.assertFalse(message.contains("secret-marker"));
         } finally {
             logger.detachAppender(appender);

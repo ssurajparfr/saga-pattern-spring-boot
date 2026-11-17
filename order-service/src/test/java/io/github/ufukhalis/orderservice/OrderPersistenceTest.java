@@ -33,16 +33,16 @@ class OrderPersistenceTest {
             assertThatThrownBy(() -> repository.create(order)).isInstanceOf(IllegalStateException.class);
             new KafkaConsumer(kafka, repository, mapper).onOrderResultEventReceived(
                     mapper.writeValueAsString(order("ACCEPT", "inventory-service")));
-            assertThat(repository.findById("id").getOrderStatus()).isEqualTo("WAITING");
+            assertThat(repository.findById("11111111-1111-4111-8111-111111111111").getOrderStatus()).isEqualTo("WAITING");
         }
         try (var context = context(url)) {
             var repository = context.getBean(OrderRepository.class);
             assertThat(repository.findAll()).hasSize(1);
-            assertThat(repository.findById("id").getProductPrice()).isEqualByComparingTo("10.01");
-            assertThat(repository.findById("id").getOrderStatus()).isEqualTo("WAITING");
+            assertThat(repository.findById("11111111-1111-4111-8111-111111111111").getProductPrice()).isEqualByComparingTo("10.01");
+            assertThat(repository.findById("11111111-1111-4111-8111-111111111111").getOrderStatus()).isEqualTo("WAITING");
             new KafkaConsumer(kafka, repository, mapper).onOrderResultEventReceived(
                     mapper.writeValueAsString(order("REJECT", "payment-service")));
-            assertThat(repository.findById("id").getOrderStatus()).isEqualTo("CANCELLED");
+            assertThat(repository.findById("11111111-1111-4111-8111-111111111111").getOrderStatus()).isEqualTo("CANCELLED");
         }
     }
 
@@ -55,6 +55,6 @@ class OrderPersistenceTest {
     }
 
     private static OrderDTO order(String status, String source) {
-        return new OrderDTO("id", "user", "product", 1, new BigDecimal("10.01"), status, source);
+        return new OrderDTO("11111111-1111-4111-8111-111111111111", "user", "product", 1, new BigDecimal("10.01"), status, source);
     }
 }

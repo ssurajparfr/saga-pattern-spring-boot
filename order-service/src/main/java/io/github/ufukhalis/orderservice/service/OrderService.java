@@ -8,6 +8,7 @@ import io.github.ufukhalis.orderservice.repository.OrderRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -17,26 +18,44 @@ import java.util.UUID;
 public class OrderService {
     private static final Logger logger = LoggerFactory.getLogger(OrderService.class);
     private final OrderRepository orderRepository;
-    private final KafkaTemplate<String, String> template;
+    private final OutboxDispatcher dispatcher;
     private final ObjectMapper objectMapper;
+    private final java.util.concurrent.atomic.AtomicInteger dispatchRequests = new java.util.concurrent.atomic.AtomicInteger();
 
     public OrderService(OrderRepository orderRepository, KafkaTemplate<String, String> template,
                         ObjectMapper objectMapper) {
         this.orderRepository = orderRepository;
-        this.template = template;
+        this.dispatcher = new OutboxDispatcher(orderRepository, template);
         this.objectMapper = objectMapper;
     }
 
     public void createOrder(CreateOrderRequest request) {
         OrderDTO order = new OrderDTO(UUID.randomUUID().toString(), request.userId(), request.productId(),
                 request.productCount(), request.productPrice(), "NEW", "order-service");
-        orderRepository.create(order);
-        template.send("order-topic", order.getOrderId(), toJson(order));
-        logger.info("Order created {}", order);
+        orderRepository.createWithIntent(order, "order-topic", toJson(order));
+        requestDispatch();
+        logger.info("Order created correlation={}", order.getOrderId());
+    }
+
+    public void requestDispatch() {
+        if (dispatchRequests.getAndIncrement() == 0) {
+            Thread.ofVirtual().start(() -> {
+                int processed = 1;
+                do {
+                    dispatcher.dispatch();
+                    processed = dispatchRequests.addAndGet(-processed);
+                } while (processed != 0);
+            });
+        }
     }
 
     public List<OrderDTO> getOrders() {
         return orderRepository.findAll();
+    }
+
+    @Scheduled(initialDelay = 1000, fixedDelay = 30000)
+    public void recoverPending() {
+        dispatcher.dispatch();
     }
 
     private String toJson(OrderDTO order) {
