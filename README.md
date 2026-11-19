@@ -1,5 +1,8 @@
 # Saga Pattern Implementation using Spring Boot and Kafka
 
+See [the runtime dependency assessment](DEPENDENCY-ASSESSMENT.md) for the
+dependency advisory update, its evidence, and outstanding findings.
+
 ---
 
 In this example project, you will be able to find an implementation of the Saga Pattern using Spring Boot and Kafka.
