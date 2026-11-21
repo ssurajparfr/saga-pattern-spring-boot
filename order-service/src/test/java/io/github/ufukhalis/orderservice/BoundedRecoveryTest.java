@@ -17,31 +17,37 @@ class BoundedRecoveryTest {
         var repository = TestDatabase.repository();
         for (int i = 0; i < 102; i++) {
             String id = i == 101 ? "id-0" : "id-" + i;
-            repository.saveWithIntent(new io.github.ufukhalis.orderservice.model.OrderDTO(id, "u", "p", 1,
-                    new java.math.BigDecimal("1.00"), "NEW", "order-service"), "topic", "payload-" + i);
+            var order = new io.github.ufukhalis.orderservice.model.OrderDTO(id, "u", "p", 1,
+                    new java.math.BigDecimal("1.00"), i == 101 ? "COMPLETED" : "NEW", "order-service");
+            if (i == 101) {
+                order.setOrderStatus("REJECT");
+                order.setSourceService("payment-service");
+                repository.recordResponse(order, ignored -> "payload-101");
+            }
+            else repository.createWithIntent(order, "order-topic", "payload-" + i);
         }
         @SuppressWarnings("unchecked") KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
         when(kafka.send(anyString(), anyString(), anyString())).thenReturn(CompletableFuture.completedFuture(null));
-        when(kafka.send("topic", "id-0", "payload-0")).thenReturn(CompletableFuture.failedFuture(new IllegalStateException()));
+        when(kafka.send("order-topic", "id-0", "payload-0")).thenReturn(CompletableFuture.failedFuture(new IllegalStateException()));
         var dispatcher = new OutboxDispatcher(repository, kafka);
         dispatcher.dispatch();
         verify(kafka, times(102)).send(anyString(), anyString(), anyString());
-        verify(kafka, never()).send("topic", "id-100", "payload-100");
+        verify(kafka, never()).send("order-topic", "id-100", "payload-100");
         dispatcher.dispatch();
-        verify(kafka).send("topic", "id-100", "payload-100");
-        verify(kafka, never()).send("topic", "id-0", "payload-101");
-        when(kafka.send("topic", "id-0", "payload-0")).thenReturn(CompletableFuture.completedFuture(null));
+        verify(kafka).send("order-topic", "id-100", "payload-100");
+        verify(kafka, never()).send("order-topic", "id-0", "payload-101");
+        when(kafka.send("order-topic", "id-0", "payload-0")).thenReturn(CompletableFuture.completedFuture(null));
         dispatcher.dispatch();
         dispatcher.dispatch();
         assertTrue(repository.pendingIntents().isEmpty());
         var ordered = inOrder(kafka);
-        ordered.verify(kafka, times(4)).send("topic", "id-0", "payload-0");
-        ordered.verify(kafka).send("topic", "id-0", "payload-101");
+        ordered.verify(kafka, times(4)).send("order-topic", "id-0", "payload-0");
+        ordered.verify(kafka).send("order-topic", "id-0", "payload-101");
     }
     @Test void coordinatorDoesNotWaitBehindSlowRecovery() throws Exception {
         var repository = TestDatabase.repository();
         repository.createWithIntent(new io.github.ufukhalis.orderservice.model.OrderDTO("backlog", "u", "p", 1,
-                new java.math.BigDecimal("1.00"), "NEW", "order-service"), "topic", "payload");
+                new java.math.BigDecimal("1.00"), "NEW", "order-service"), "order-topic", "payload");
         @SuppressWarnings("unchecked") KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
         var entered = new java.util.concurrent.CountDownLatch(1);
         var release = new java.util.concurrent.CountDownLatch(1);

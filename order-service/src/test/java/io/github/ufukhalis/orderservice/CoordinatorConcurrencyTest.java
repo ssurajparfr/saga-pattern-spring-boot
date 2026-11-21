@@ -23,6 +23,25 @@ import static org.mockito.Mockito.*;
 
 class CoordinatorConcurrencyTest {
     @Test
+    void independentCoordinatorsShareResponsesAcrossRestart() throws Exception {
+        OrderRepository repository = TestDatabase.repository();
+        @SuppressWarnings("unchecked") KafkaTemplate<String, String> template = mock(KafkaTemplate.class);
+        when(template.send(anyString(), anyString(), anyString()))
+                .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("offline")));
+        ObjectMapper mapper = new ObjectMapper();
+        repository.create(order("NEW", "order-service"));
+        new KafkaConsumer(template, repository, mapper).onOrderResultEventReceived(
+                mapper.writeValueAsString(order("ACCEPT", "inventory-service")));
+        var restarted = new KafkaConsumer(template, repository, mapper);
+        restarted.onOrderResultEventReceived(mapper.writeValueAsString(order("REJECT", "inventory-service")));
+        restarted.onOrderResultEventReceived(mapper.writeValueAsString(order("ACCEPT", "payment-service")));
+        assertThat(repository.findById("11111111-1111-4111-8111-111111111111").getOrderStatus()).isEqualTo("COMPLETED");
+        assertThat(restarted.responsesFor("11111111-1111-4111-8111-111111111111"))
+                .containsEntry("inventory-service", "ACCEPT").hasSize(2);
+        assertThat(repository.pendingIntents()).hasSize(1);
+    }
+
+    @Test
     void failedSavesDoNotRecordResponsesAndRetriesCompleteDecisions() throws Exception {
         for (String status : List.of("ACCEPT", "REJECT")) {
             OrderRepository repository = spy(TestDatabase.repository());

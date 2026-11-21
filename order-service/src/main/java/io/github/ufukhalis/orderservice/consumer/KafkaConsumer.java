@@ -15,7 +15,6 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -27,7 +26,6 @@ public class KafkaConsumer {
     private final OrderRepository orderRepository;
     private final ObjectMapper objectMapper;
     private final DeadLetterHandler deadLetters;
-    private final Map<String, Map<String, String>> responses = new HashMap<>();
     private static final Set<String> PARTICIPANTS = Set.of("inventory-service", "payment-service");
     private static final Set<String> FIELDS = Set.of("orderId", "userId", "productId", "productCount", "productPrice", "orderStatus", "sourceService");
 
@@ -74,36 +72,13 @@ public class KafkaConsumer {
                 || source == null || !PARTICIPANTS.contains(source) || order.getOrderId() == null) {
             return;
         }
-        OrderDTO current = orderRepository.findById(order.getOrderId());
-        if (current == null || !("NEW".equals(current.getOrderStatus())
-                || "WAITING".equals(current.getOrderStatus()))) {
-            return;
-        }
-        Map<String, String> recorded = responses.getOrDefault(order.getOrderId(), Map.of());
-        if (recorded.containsKey(source)) {
-            return;
-        }
-        if ("REJECT".equals(status)) {
-            order.setOrderStatus("ROLLBACK");
-            String result = toJson(order);
-            order.setOrderStatus("CANCELLED");
-            orderRepository.saveWithIntent(order, "order-topic", result);
-            responses.computeIfAbsent(order.getOrderId(), key -> new HashMap<>()).put(source, status);
+        if (orderRepository.recordResponse(order, this::toJson)) {
             orderService.requestDispatch();
-        } else if (recorded.size() + 1 == PARTICIPANTS.size()) {
-            order.setOrderStatus("COMPLETED");
-            orderRepository.saveWithIntent(order, "order-topic", toJson(order));
-            responses.computeIfAbsent(order.getOrderId(), key -> new HashMap<>()).put(source, status);
-            orderService.requestDispatch();
-        } else {
-            order.setOrderStatus("WAITING");
-            orderRepository.save(order);
-            responses.computeIfAbsent(order.getOrderId(), key -> new HashMap<>()).put(source, status);
         }
     }
 
     public synchronized Map<String, String> responsesFor(String orderId) {
-        return Map.copyOf(responses.getOrDefault(orderId, Map.of()));
+        return orderRepository.responsesFor(orderId);
     }
 
     private OrderDTO fromJson(String message) {

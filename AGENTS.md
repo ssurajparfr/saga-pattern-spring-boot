@@ -60,7 +60,9 @@ to create and alter schema tables. Set `ORDER_DB_URL` (for example,
 `ORDER_DB_PASSWORD` externally; do not commit credentials. Flyway applies the
 versioned fresh schema, and restarting against the same database retains orders
 and pending intents without resetting rows. Old H2 order data is not migrated.
-Run only one order instance; multi-instance coordination is not supported.
+Multiple order-service instances can share the same PostgreSQL database. Flyway
+upgrades the existing schema without resetting orders or pending intents; prior
+in-memory responses cannot be reconstructed.
 
 Inventory and payment retain separate H2 files. Run `./mvnw spring-boot:run`
 in each service directory with Kafka available as described in README.md. Their
@@ -82,8 +84,12 @@ the committed transition. Order creation, participants and coordinator finalizat
 request dispatch asynchronously. Each cycle selects at most 100 earliest-per-order
 intents and rotates through the backlog; later intents for an order wait for a
 subsequent cycle. An unacknowledged order event blocks later events for that
-order. A crash after acknowledgement can duplicate an event. The coordinator's response aggregation remains in memory and is lost on
-restart; full saga recovery, deduplication and exactly-once delivery are absent.
+order. Participant responses survive coordinator restarts. Kafka acknowledgement
+and database removal are not atomic: a crash or database failure can cause
+at-least-once delivery and a delayed duplicate of an earlier event even after a
+later event. Duplicate NEW deliveries can reserve inventory or payment again;
+participant effects are not deduplicated or guaranteed exactly once. Historical
+responses lost before upgrade, full replay, timeouts and retention are not provided.
 
 Listeners make up to three processing attempts, then publish a safe correlation
 ID and outcome to `order-dead-letter-topic`; malformed events go there directly.
