@@ -80,8 +80,9 @@ environment variables; do not commit credentials. For example, set
 own `ORDER_DB_USER` and `ORDER_DB_PASSWORD` through your environment. Flyway
 applies the versioned schema on first startup and leaves existing rows intact on
 subsequent starts. Restart against the same database to retain orders and pending
-publication intent. Existing H2 order data is not migrated. Run **one**
-order-service instance only; multi-instance coordination is not supported.
+publication intent and participant responses. Multiple order-service instances
+can share the database; Flyway upgrades existing schemas without resetting rows.
+Existing H2 order data and pre-upgrade in-memory responses are not migrated.
 
 Inventory and payment remain on independent H2 files. Run each from its own
 directory, using `INVENTORY_STORE_URL` (default `jdbc:h2:file:./data/inventory`)
@@ -126,8 +127,10 @@ record; restore Kafka and restart the service to retry. A group without a
 committed offset starts at the earliest retained record. Logs do not intentionally
 include malformed payloads or exception contents.
 
-Local transaction atomicity does not extend to Kafka. A crash after Kafka
-acknowledges but before the outbox entry is removed can duplicate delivery;
-duplicates can affect participant state. The coordinator's response aggregation
-is in memory and is lost on restart, so this is not full saga recovery. Replay,
-deduplication and exactly-once delivery are not provided.
+Local transaction atomicity does not extend to Kafka. A crash or database failure
+after Kafka acknowledges but before the outbox entry is removed can duplicate
+delivery. A delayed duplicate of an earlier event can arrive after a later event.
+Duplicate NEW deliveries can reserve inventory or payment again: participant
+effects are not deduplicated or guaranteed exactly once. This is at-least-once
+delivery, not full saga recovery. Historical lost responses, broader replay,
+timeouts and retention cleanup are not provided.
