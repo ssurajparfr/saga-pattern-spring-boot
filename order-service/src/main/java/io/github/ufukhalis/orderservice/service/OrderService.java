@@ -1,7 +1,7 @@
 package io.github.ufukhalis.orderservice.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import io.github.ufukhalis.orderservice.model.CreateOrderRequest;
 import io.github.ufukhalis.orderservice.model.OrderDTO;
 import io.github.ufukhalis.orderservice.repository.OrderRepository;
@@ -61,7 +61,7 @@ public class OrderService {
     private String toJson(OrderDTO order) {
         try {
             return objectMapper.writeValueAsString(order);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("Could not serialize order " + order.getOrderId(), e);
         }
     }

@@ -1,7 +1,7 @@
 package io.github.ufukhalis.paymentservice.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import io.github.ufukhalis.paymentservice.model.OrderDTO;
 import io.github.ufukhalis.paymentservice.repository.PaymentRepository;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -61,7 +61,7 @@ public class PaymentService {
     private String toJson(OrderDTO order) {
         try {
             return objectMapper.writeValueAsString(order);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("Could not serialize order " + order.getOrderId(), e);
         }
     }

@@ -56,7 +56,7 @@ class BoundedRecoveryTest {
         when(kafka.send(anyString(), anyString(), anyString())).thenAnswer(call -> {
             entered.countDown(); release.await(); return CompletableFuture.completedFuture(null);
         });
-        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        var mapper = new tools.jackson.databind.ObjectMapper();
         var service = new io.github.ufukhalis.paymentservice.service.PaymentService(kafka, mapper, repository);
         var listener = new io.github.ufukhalis.paymentservice.consumer.KafkaConsumer(service, mapper,
                 new io.github.ufukhalis.paymentservice.consumer.DeadLetterHandler(kafka, mapper));

@@ -1,6 +1,6 @@
 package io.github.ufukhalis.orderservice;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.github.ufukhalis.orderservice.consumer.DeadLetterHandler;
 import org.junit.jupiter.api.Test;
 import org.springframework.kafka.core.KafkaTemplate;
