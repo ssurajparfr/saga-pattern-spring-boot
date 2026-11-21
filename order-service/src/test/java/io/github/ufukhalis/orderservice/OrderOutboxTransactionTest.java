@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class OrderOutboxTransactionTest {
     @Test
     void commitsAndRollsBackOrderAndIntentTogether() throws Exception {
-                OrderRepository repository = TestDatabase.repository();
+        OrderRepository repository = TestDatabase.repository();
         OrderDTO order = new OrderDTO(UUID.randomUUID().toString(), "1", "2", 1,
                 new BigDecimal("1.00"), "NEW", "order-service");
 

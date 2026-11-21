@@ -16,7 +16,7 @@ import static org.mockito.Mockito.*;
 class OrderOutboxDispatcherTest {
     @Test
     void retainsImmediateAndAsyncFailuresAndDeliversAfterReopen() {
-                String schema = TestDatabase.schema();
+        String schema = TestDatabase.schema();
         var repository = TestDatabase.repository(schema);
         String id = UUID.randomUUID().toString();
         repository.createWithIntent(new OrderDTO(id, "1", "2", 1, new BigDecimal("1.00"),

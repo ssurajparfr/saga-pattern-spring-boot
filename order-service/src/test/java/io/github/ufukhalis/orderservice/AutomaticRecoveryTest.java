@@ -27,7 +27,7 @@ class AutomaticRecoveryTest {
 
     @Test
     void restartSchedulesRetainedIntent() throws Exception {
-                String schema = TestDatabase.schema();
+        String schema = TestDatabase.schema();
         var before = TestDatabase.repository(schema);
         String id = UUID.randomUUID().toString();
         before.createWithIntent(new OrderDTO(id, "1", "2", 1, new BigDecimal("1.00"),

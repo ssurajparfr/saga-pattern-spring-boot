@@ -18,7 +18,7 @@ import static org.mockito.Mockito.*;
 class OrderCreationOutboxTest {
     @Test
     void creationRetainsFailedPublicationAndCanDeliverAfterReopen() throws Exception {
-                String schema = TestDatabase.schema();
+        String schema = TestDatabase.schema();
         var repository = TestDatabase.repository(schema);
         @SuppressWarnings("unchecked") KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
         when(kafka.send(anyString(), anyString(), anyString()))
