@@ -17,8 +17,10 @@ class BoundedRecoveryTest {
         var repository = TestDatabase.repository();
         for (int i = 0; i < 102; i++) {
             String id = i == 101 ? "id-0" : "id-" + i;
-            repository.saveWithIntent(new io.github.ufukhalis.orderservice.model.OrderDTO(id, "u", "p", 1,
-                    new java.math.BigDecimal("1.00"), "NEW", "order-service"), "topic", "payload-" + i);
+            var order = new io.github.ufukhalis.orderservice.model.OrderDTO(id, "u", "p", 1,
+                    new java.math.BigDecimal("1.00"), i == 101 ? "COMPLETED" : "NEW", "order-service");
+            if (i == 101) repository.saveWithIntent(order, "topic", "payload-" + i);
+            else repository.createWithIntent(order, "topic", "payload-" + i);
         }
         @SuppressWarnings("unchecked") KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
         when(kafka.send(anyString(), anyString(), anyString())).thenReturn(CompletableFuture.completedFuture(null));

@@ -25,6 +25,9 @@ class DurableResponseTest {
         assertThatThrownBy(() -> first.saveWithIntent(order("COMPLETED", "order-service"), "order-topic", "final"))
                 .isInstanceOf(IllegalStateException.class);
         first.create(order("NEW", "order-service"));
+        assertThatThrownBy(() -> first.saveWithIntent(order("NEW", "order-service"), "order-topic", "extra"))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(first.pendingIntents()).isEmpty();
         var start = new CountDownLatch(1);
         var executor = Executors.newFixedThreadPool(2);
         try {

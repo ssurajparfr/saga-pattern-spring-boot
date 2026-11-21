@@ -86,7 +86,10 @@ public class OrderRepository {
     public void create(OrderDTO order) { rejectFinalWithoutIntent(order); write(order, INSERT); }
     public void save(OrderDTO order) { rejectFinalWithoutIntent(order); write(order, UPSERT); }
     public void createWithIntent(OrderDTO order, String destination, String payload) { rejectFinalWithoutIntent(order); writeWithIntent(order, destination, payload, INSERT); }
-    public void saveWithIntent(OrderDTO order, String destination, String payload) { writeWithIntent(order, destination, payload, UPSERT); }
+    public void saveWithIntent(OrderDTO order, String destination, String payload) {
+        if (!isFinal(order)) throw new IllegalStateException("Only final orders can add a subsequent intent");
+        writeWithIntent(order, destination, payload, UPSERT);
+    }
 
     private void writeWithIntent(OrderDTO order, String destination, String payload, String sql) {
         try {
