@@ -11,6 +11,7 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 @Repository
@@ -43,6 +44,15 @@ public class OrderRepository {
 
     public void removeIntent(long id) {
         jdbc.update("DELETE FROM outbox WHERE id = ?", id);
+    }
+
+    public void dispatchIntent(long id, Predicate<Intent> send) {
+        transactions.executeWithoutResult(status -> {
+            var rows = jdbc.query("SELECT o.* FROM outbox o WHERE o.id = ? AND NOT EXISTS "
+                    + "(SELECT 1 FROM outbox earlier WHERE earlier.correlation_id = o.correlation_id AND earlier.id < o.id) "
+                    + "FOR UPDATE OF o SKIP LOCKED", this::intent, id);
+            if (!rows.isEmpty() && send.test(rows.get(0))) removeIntent(id);
+        });
     }
 
     public OrderDTO findById(String orderId) {

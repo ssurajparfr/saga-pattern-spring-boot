@@ -9,11 +9,49 @@ import org.springframework.kafka.core.KafkaTemplate;
 import java.math.BigDecimal;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class OrderOutboxDispatcherTest {
+    @Test
+    void competingInstancesDoNotOvertakeUnacknowledgedIntent() throws Exception {
+        String schema = TestDatabase.schema();
+        var first = TestDatabase.repository(schema);
+        var second = TestDatabase.repository(schema);
+        var order = new OrderDTO("one", "1", "2", 1, new BigDecimal("1.00"), "NEW", "order-service");
+        first.createWithIntent(order, "order-topic", "initial");
+        order.setOrderStatus("CANCELLED");
+        first.saveWithIntent(order, "order-topic", "final");
+        first.createWithIntent(new OrderDTO("two", "1", "2", 1, new BigDecimal("1.00"), "NEW", "order-service"), "order-topic", "other");
+        @SuppressWarnings("unchecked") KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
+        var started = new CountDownLatch(1);
+        var ack = new CompletableFuture<org.springframework.kafka.support.SendResult<String, String>>();
+        when(kafka.send("order-topic", "one", "initial")).thenAnswer(invocation -> { started.countDown(); return ack; });
+        when(kafka.send("order-topic", "one", "final")).thenReturn(CompletableFuture.completedFuture(null));
+        when(kafka.send("order-topic", "two", "other")).thenReturn(CompletableFuture.completedFuture(null));
+        var executor = Executors.newSingleThreadExecutor();
+        try {
+            var running = executor.submit(() -> new OutboxDispatcher(first, kafka).dispatch());
+            assertTrue(started.await(3, TimeUnit.SECONDS));
+            var competitor = new OutboxDispatcher(second, kafka);
+            competitor.dispatch();
+            verify(kafka, never()).send("order-topic", "one", "final");
+            verify(kafka).send("order-topic", "two", "other");
+            ack.complete(null);
+            running.get(3, TimeUnit.SECONDS);
+            competitor.dispatch();
+            competitor.dispatch();
+            verify(kafka).send("order-topic", "one", "final");
+            assertTrue(first.pendingIntents().isEmpty());
+        } finally {
+            ack.complete(null);
+            executor.shutdownNow();
+        }
+    }
     @Test
     void retainsImmediateAndAsyncFailuresAndDeliversAfterReopen() {
         String schema = TestDatabase.schema();
