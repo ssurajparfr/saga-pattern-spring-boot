@@ -41,6 +41,7 @@ class DurableResponseTest {
             start.countDown();
             assertThat(a.get() ^ b.get()).isTrue();
             assertThat(first.pendingIntents()).hasSize(1);
+            assertThat(first.responsesFor("order")).hasSize(1).containsValue("REJECT");
             String decision = first.findById("order").getOrderStatus();
             assertThat(decision).isIn("COMPLETED", "CANCELLED");
             assertThatThrownBy(() -> second.save(order("NEW", "order-service")))
@@ -55,12 +56,20 @@ class DurableResponseTest {
     private static boolean finalizeOrder(io.github.ufukhalis.orderservice.repository.OrderRepository repository,
                                          String status, CountDownLatch start) throws InterruptedException {
         start.await();
-        try {
-            repository.saveWithIntent(order(status, "order-service"), "order-topic", status);
-            return true;
-        } catch (IllegalStateException expected) {
-            return false;
-        }
+        return repository.recordResponse(order("REJECT", status.equals("COMPLETED") ? "inventory-service" : "payment-service"), ignored -> status);
+    }
+
+    @Test
+    void unbackedFinalizationIsRejected() {
+        var repository = TestDatabase.repository();
+        repository.create(order("NEW", "order-service"));
+        assertThatThrownBy(() -> repository.saveWithIntent(order("COMPLETED", "order-service"), "order-topic", "final"))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> repository.saveWithIntent(order("CANCELLED", "order-service"), "order-topic", "final"))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(repository.findById("order").getOrderStatus()).isEqualTo("NEW");
+        assertThat(repository.responsesFor("order")).isEmpty();
+        assertThat(repository.pendingIntents()).isEmpty();
     }
 
     @Test

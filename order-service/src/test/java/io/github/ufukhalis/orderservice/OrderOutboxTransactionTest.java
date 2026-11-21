@@ -37,7 +37,12 @@ class OrderOutboxTransactionTest {
         assertThrows(IllegalStateException.class, () -> repository.saveWithIntent(order, null, "{}"));
         assertEquals("NEW", repository.findById(order.getOrderId()).getOrderStatus());
         assertTrue(repository.pendingIntents().isEmpty());
-        repository.saveWithIntent(order, "order-topic", "{}");
+        order.setOrderStatus("ACCEPT");
+        order.setSourceService("inventory-service");
+        repository.recordResponse(order, ignored -> "{}");
+        order.setOrderStatus("ACCEPT");
+        order.setSourceService("payment-service");
+        repository.recordResponse(order, ignored -> "{}");
         assertEquals("COMPLETED", repository.findById(order.getOrderId()).getOrderStatus());
         assertEquals(order.getOrderId(), repository.pendingIntents().get(0).correlationId());
     }

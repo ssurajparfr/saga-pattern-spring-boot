@@ -51,8 +51,9 @@ class OrderOutboxDispatcherTest {
         var second = TestDatabase.repository(schema);
         var order = new OrderDTO("one", "1", "2", 1, new BigDecimal("1.00"), "NEW", "order-service");
         first.createWithIntent(order, "order-topic", "initial");
-        order.setOrderStatus("CANCELLED");
-        first.saveWithIntent(order, "order-topic", "final");
+        order.setOrderStatus("REJECT");
+        order.setSourceService("payment-service");
+        first.recordResponse(order, ignored -> "final");
         first.createWithIntent(new OrderDTO("two", "1", "2", 1, new BigDecimal("1.00"), "NEW", "order-service"), "order-topic", "other");
         @SuppressWarnings("unchecked") KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
         var started = new CountDownLatch(1);
@@ -122,8 +123,9 @@ class OrderOutboxDispatcherTest {
         String id = UUID.randomUUID().toString();
         var order = new OrderDTO(id, "1", "2", 1, new BigDecimal("1.00"), "NEW", "order-service");
         repository.createWithIntent(order, "order-topic", "NEW");
-        order.setOrderStatus("CANCELLED");
-        repository.saveWithIntent(order, "order-topic", "ROLLBACK");
+        order.setOrderStatus("REJECT");
+        order.setSourceService("payment-service");
+        repository.recordResponse(order, ignored -> "ROLLBACK");
         @SuppressWarnings("unchecked") KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
         when(kafka.send("order-topic", id, "NEW")).thenReturn(CompletableFuture.failedFuture(new RuntimeException()));
         var dispatcher = new OutboxDispatcher(repository, kafka);

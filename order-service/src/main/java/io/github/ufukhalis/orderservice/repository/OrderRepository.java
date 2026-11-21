@@ -79,12 +79,12 @@ public class OrderRepository {
                 order.setOrderStatus("ROLLBACK");
                 String payload = serialize.apply(order);
                 order.setOrderStatus("CANCELLED");
-                saveWithIntent(order, "order-topic", payload);
+                finalizeResponse(order, "order-topic", payload);
                 return true;
             }
             if (responsesFor(order.getOrderId()).size() == 2) {
                 order.setOrderStatus("COMPLETED");
-                saveWithIntent(order, "order-topic", serialize.apply(order));
+                finalizeResponse(order, "order-topic", serialize.apply(order));
                 return true;
             }
             order.setOrderStatus("WAITING");
@@ -97,7 +97,20 @@ public class OrderRepository {
     public void save(OrderDTO order) { rejectFinalWithoutIntent(order); write(order, UPSERT); }
     public void createWithIntent(OrderDTO order, String destination, String payload) { rejectFinalWithoutIntent(order); writeWithIntent(order, destination, payload, INSERT); }
     public void saveWithIntent(OrderDTO order, String destination, String payload) {
-        if (!isFinal(order)) throw new IllegalStateException("Only final orders can add a subsequent intent");
+        throw new IllegalStateException("Finalization requires a newly recorded participant response");
+    }
+
+    private void finalizeResponse(OrderDTO order, String destination, String payload) {
+        var current = jdbc.query("SELECT * FROM orders WHERE order_id = ? FOR UPDATE", this::read, order.getOrderId());
+        if (current.isEmpty() || !("NEW".equals(current.get(0).getOrderStatus())
+                || "WAITING".equals(current.get(0).getOrderStatus()))) {
+            throw new IllegalStateException("Cannot finalize an unknown or final order");
+        }
+        var responses = responsesFor(order.getOrderId());
+        boolean backed = "COMPLETED".equals(order.getOrderStatus())
+                ? "ACCEPT".equals(responses.get("inventory-service")) && "ACCEPT".equals(responses.get("payment-service"))
+                : "CANCELLED".equals(order.getOrderStatus()) && responses.containsValue("REJECT");
+        if (!backed) throw new IllegalStateException("Final decision is not backed by participant responses");
         writeWithIntent(order, destination, payload, UPSERT);
     }
 
