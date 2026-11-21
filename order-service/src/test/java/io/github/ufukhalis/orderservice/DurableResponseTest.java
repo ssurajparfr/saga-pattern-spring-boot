@@ -9,8 +9,28 @@ import java.util.concurrent.Executors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
 class DurableResponseTest {
+    @Test
+    void intermediateFailureRollsBackResponseAndRetrySucceeds() {
+        var repository = spy(TestDatabase.repository());
+        repository.create(order("NEW", "order-service"));
+        doThrow(new IllegalStateException("injected failure")).doCallRealMethod().when(repository).save(any());
+        assertThatThrownBy(() -> repository.recordResponse(order("ACCEPT", "inventory-service"), ignored -> "unused"))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(repository.findById("order").getOrderStatus()).isEqualTo("NEW");
+        assertThat(repository.responsesFor("order")).isEmpty();
+        assertThat(repository.pendingIntents()).isEmpty();
+        repository.recordResponse(order("ACCEPT", "inventory-service"), ignored -> "unused");
+        assertThat(repository.findById("order").getOrderStatus()).isEqualTo("WAITING");
+        assertThat(repository.responsesFor("order")).containsEntry("inventory-service", "ACCEPT");
+        repository.recordResponse(order("ACCEPT", "payment-service"), ignored -> "completed");
+        assertThat(repository.findById("order").getOrderStatus()).isEqualTo("COMPLETED");
+        assertThat(repository.pendingIntents()).hasSize(1);
+    }
+
     private static OrderDTO order(String status, String source) {
         return new OrderDTO("order", "user", "product", 1, new BigDecimal("10.00"), status, source);
     }
