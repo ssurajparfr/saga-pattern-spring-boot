@@ -16,6 +16,46 @@ class DurableResponseTest {
     }
 
     @Test
+    void repositoryWritePathsCannotReplaceFinalDecision() throws Exception {
+        String schema = TestDatabase.schema();
+        var first = TestDatabase.repository(schema);
+        var second = TestDatabase.repository(schema);
+        assertThatThrownBy(() -> first.save(order("COMPLETED", "order-service")))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> first.saveWithIntent(order("COMPLETED", "order-service"), "order-topic", "final"))
+                .isInstanceOf(IllegalStateException.class);
+        first.create(order("NEW", "order-service"));
+        var start = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var a = executor.submit(() -> finalizeOrder(first, "COMPLETED", start));
+            var b = executor.submit(() -> finalizeOrder(second, "CANCELLED", start));
+            start.countDown();
+            assertThat(a.get() ^ b.get()).isTrue();
+            assertThat(first.pendingIntents()).hasSize(1);
+            String decision = first.findById("order").getOrderStatus();
+            assertThat(decision).isIn("COMPLETED", "CANCELLED");
+            assertThatThrownBy(() -> second.save(order("NEW", "order-service")))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThat(first.findById("order").getOrderStatus()).isEqualTo(decision);
+            assertThat(first.pendingIntents()).hasSize(1);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private static boolean finalizeOrder(io.github.ufukhalis.orderservice.repository.OrderRepository repository,
+                                         String status, CountDownLatch start) throws InterruptedException {
+        start.await();
+        try {
+            repository.saveWithIntent(order(status, "order-service"), "order-topic", status);
+            return true;
+        } catch (IllegalStateException expected) {
+            return false;
+        }
+    }
+
+    @Test
     void independentRepositoriesConcurrentlyRecordDistinctResponses() throws Exception {
         String schema = TestDatabase.schema();
         var first = TestDatabase.repository(schema);

@@ -18,7 +18,7 @@ public class OrderRepository {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
     private static final String INSERT = "INSERT INTO orders (order_id, user_id, product_id, product_count, product_price, order_status, source_service) VALUES (?, ?, ?, ?, ?, ?, ?)";
-    private static final String UPSERT = INSERT + " ON CONFLICT (order_id) DO UPDATE SET user_id = EXCLUDED.user_id, product_id = EXCLUDED.product_id, product_count = EXCLUDED.product_count, product_price = EXCLUDED.product_price, order_status = EXCLUDED.order_status, source_service = EXCLUDED.source_service";
+    private static final String UPSERT = INSERT + " ON CONFLICT (order_id) DO UPDATE SET user_id = EXCLUDED.user_id, product_id = EXCLUDED.product_id, product_count = EXCLUDED.product_count, product_price = EXCLUDED.product_price, order_status = EXCLUDED.order_status, source_service = EXCLUDED.source_service WHERE orders.order_status NOT IN ('COMPLETED', 'CANCELLED')";
 
     public OrderRepository(JdbcTemplate jdbc, TransactionTemplate transactions) {
         this.jdbc = jdbc;
@@ -83,14 +83,17 @@ public class OrderRepository {
         }));
     }
 
-    public void create(OrderDTO order) { write(order, INSERT); }
-    public void save(OrderDTO order) { write(order, UPSERT); }
-    public void createWithIntent(OrderDTO order, String destination, String payload) { writeWithIntent(order, destination, payload, INSERT); }
+    public void create(OrderDTO order) { rejectFinalWithoutIntent(order); write(order, INSERT); }
+    public void save(OrderDTO order) { rejectFinalWithoutIntent(order); write(order, UPSERT); }
+    public void createWithIntent(OrderDTO order, String destination, String payload) { rejectFinalWithoutIntent(order); writeWithIntent(order, destination, payload, INSERT); }
     public void saveWithIntent(OrderDTO order, String destination, String payload) { writeWithIntent(order, destination, payload, UPSERT); }
 
     private void writeWithIntent(OrderDTO order, String destination, String payload, String sql) {
         try {
             transactions.executeWithoutResult(status -> {
+                if (isFinal(order) && jdbc.queryForObject("SELECT count(*) FROM orders WHERE order_id = ?", Integer.class, order.getOrderId()) == 0) {
+                    throw new IllegalStateException("Cannot finalize an unknown order");
+                }
                 write(order, sql);
                 jdbc.update("INSERT INTO outbox (correlation_id, destination, message_key, payload) VALUES (?, ?, ?, ?)",
                         order.getOrderId(), destination, order.getOrderId(), payload);
@@ -102,11 +105,20 @@ public class OrderRepository {
 
     private void write(OrderDTO order, String sql) {
         try {
-            jdbc.update(sql, order.getOrderId(), order.getUserId(), order.getProductId(), order.getProductCount(),
+            int changed = jdbc.update(sql, order.getOrderId(), order.getUserId(), order.getProductId(), order.getProductCount(),
                     order.getProductPrice(), order.getOrderStatus(), order.getSourceService());
+            if (changed == 0) throw new IllegalStateException("Order is already finalized");
         } catch (DataAccessException e) {
             throw new IllegalStateException("Cannot save order", e);
         }
+    }
+
+    private boolean isFinal(OrderDTO order) {
+        return "COMPLETED".equals(order.getOrderStatus()) || "CANCELLED".equals(order.getOrderStatus());
+    }
+
+    private void rejectFinalWithoutIntent(OrderDTO order) {
+        if (isFinal(order)) throw new IllegalStateException("Final orders require an intent");
     }
 
     public List<OrderDTO> findAll() { return jdbc.query("SELECT * FROM orders", this::read); }
