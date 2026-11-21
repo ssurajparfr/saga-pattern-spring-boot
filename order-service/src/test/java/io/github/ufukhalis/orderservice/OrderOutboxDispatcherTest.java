@@ -18,6 +18,47 @@ import static org.mockito.Mockito.*;
 
 class OrderOutboxDispatcherTest {
     @Test
+    void interruptedSenderLeavesIntentForAnotherDispatcher() throws Exception {
+        String schema = TestDatabase.schema();
+        var repository = TestDatabase.repository(schema);
+        var order = new OrderDTO("one", "1", "2", 1, new BigDecimal("1.00"), "NEW", "order-service");
+        repository.createWithIntent(order, "order-topic", "initial");
+        order.setOrderStatus("REJECT");
+        order.setSourceService("payment-service");
+        repository.recordResponse(order, ignored -> "final");
+        @SuppressWarnings("unchecked") KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
+        var started = new CountDownLatch(1);
+        var stalled = new CompletableFuture<org.springframework.kafka.support.SendResult<String, String>>();
+        when(kafka.send("order-topic", "one", "initial")).thenAnswer(invocation -> {
+            started.countDown();
+            return stalled;
+        }).thenReturn(CompletableFuture.completedFuture(null));
+        when(kafka.send("order-topic", "one", "final")).thenReturn(CompletableFuture.completedFuture(null));
+        var executor = Executors.newSingleThreadExecutor();
+        try {
+            var running = executor.submit(() -> new OutboxDispatcher(repository, kafka).dispatch());
+            assertTrue(started.await(3, TimeUnit.SECONDS));
+            var recovered = new OutboxDispatcher(TestDatabase.repository(schema), kafka);
+            recovered.dispatch();
+            verify(kafka, never()).send("order-topic", "one", "final");
+            running.cancel(true);
+            executor.shutdown();
+            assertTrue(executor.awaitTermination(3, TimeUnit.SECONDS));
+            assertEquals(2, repository.pendingIntents().size());
+            recovered.dispatch();
+            verify(kafka, times(2)).send("order-topic", "one", "initial");
+            verify(kafka, never()).send("order-topic", "one", "final");
+            recovered.dispatch();
+            verify(kafka).send("order-topic", "one", "final");
+            assertTrue(repository.pendingIntents().isEmpty());
+            stalled.complete(null);
+        } finally {
+            stalled.complete(null);
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     void acknowledgementRecordingFailureRecoversWithoutOvertaking() {
         String schema = TestDatabase.schema();
         var repository = spy(TestDatabase.repository(schema));
