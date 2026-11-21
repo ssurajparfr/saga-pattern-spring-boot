@@ -9,6 +9,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Repository
 public class OrderRepository {
@@ -45,6 +48,39 @@ public class OrderRepository {
     public OrderDTO findById(String orderId) {
         var rows = jdbc.query("SELECT * FROM orders WHERE order_id = ?", this::read, orderId);
         return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    public Map<String, String> responsesFor(String orderId) {
+        return jdbc.query("SELECT participant, response FROM participant_responses WHERE order_id = ?",
+                (rows, row) -> Map.entry(rows.getString(1), rows.getString(2)), orderId).stream()
+                .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    public boolean recordResponse(OrderDTO order, Function<OrderDTO, String> serialize) {
+        return Boolean.TRUE.equals(transactions.execute(status -> {
+            var current = jdbc.query("SELECT * FROM orders WHERE order_id = ? FOR UPDATE", this::read, order.getOrderId());
+            if (current.isEmpty() || !("NEW".equals(current.get(0).getOrderStatus())
+                    || "WAITING".equals(current.get(0).getOrderStatus()))) return false;
+            String source = order.getSourceService();
+            String response = order.getOrderStatus();
+            if (jdbc.update("INSERT INTO participant_responses (order_id, participant, response) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+                    order.getOrderId(), source, response) == 0) return false;
+            if ("REJECT".equals(response)) {
+                order.setOrderStatus("ROLLBACK");
+                String payload = serialize.apply(order);
+                order.setOrderStatus("CANCELLED");
+                saveWithIntent(order, "order-topic", payload);
+                return true;
+            }
+            if (responsesFor(order.getOrderId()).size() == 2) {
+                order.setOrderStatus("COMPLETED");
+                saveWithIntent(order, "order-topic", serialize.apply(order));
+                return true;
+            }
+            order.setOrderStatus("WAITING");
+            save(order);
+            return false;
+        }));
     }
 
     public void create(OrderDTO order) { write(order, INSERT); }
