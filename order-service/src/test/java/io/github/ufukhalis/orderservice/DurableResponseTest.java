@@ -25,6 +25,11 @@ class DurableResponseTest {
         assertThatThrownBy(() -> first.saveWithIntent(order("COMPLETED", "order-service"), "order-topic", "final"))
                 .isInstanceOf(IllegalStateException.class);
         first.create(order("NEW", "order-service"));
+        for (String status : new String[] {"ROLLBACK", "REJECT", "ACCEPT"}) {
+            assertThatThrownBy(() -> first.save(order(status, "order-service")))
+                    .isInstanceOf(IllegalStateException.class);
+        }
+        assertThat(first.findById("order").getOrderStatus()).isEqualTo("NEW");
         assertThatThrownBy(() -> first.saveWithIntent(order("NEW", "order-service"), "order-topic", "extra"))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(first.pendingIntents()).isEmpty();

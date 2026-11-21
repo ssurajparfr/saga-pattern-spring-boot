@@ -131,7 +131,9 @@ public class OrderRepository {
     }
 
     private void rejectFinalWithoutIntent(OrderDTO order) {
-        if (isFinal(order)) throw new IllegalStateException("Final orders require an intent");
+        if (!"NEW".equals(order.getOrderStatus()) && !"WAITING".equals(order.getOrderStatus())) {
+            throw new IllegalStateException("Only non-final order states can be saved without an intent");
+        }
     }
 
     public List<OrderDTO> findAll() { return jdbc.query("SELECT * FROM orders", this::read); }
