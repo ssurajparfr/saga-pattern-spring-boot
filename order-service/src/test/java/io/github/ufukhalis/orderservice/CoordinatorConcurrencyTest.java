@@ -25,7 +25,7 @@ class CoordinatorConcurrencyTest {
     @Test
     void failedSavesDoNotRecordResponsesAndRetriesCompleteDecisions() throws Exception {
         for (String status : List.of("ACCEPT", "REJECT")) {
-            OrderRepository repository = spy(new OrderRepository("jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1"));
+            OrderRepository repository = spy(TestDatabase.repository());
             @SuppressWarnings("unchecked") KafkaTemplate<String, String> template = mock(KafkaTemplate.class);
             when(template.send(anyString(), anyString(), anyString())).thenReturn(CompletableFuture.completedFuture(null));
             ObjectMapper mapper = new ObjectMapper();
@@ -54,7 +54,7 @@ class CoordinatorConcurrencyTest {
 
     @Test
     void malformedResultsDoNotChangeStateRecordResponsesOrPublish() throws Exception {
-        OrderRepository repository = new OrderRepository("jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        OrderRepository repository = TestDatabase.repository();
         @SuppressWarnings("unchecked") KafkaTemplate<String, String> template = mock(KafkaTemplate.class);
         when(template.send(anyString(), anyString(), anyString())).thenReturn(CompletableFuture.completedFuture(null));
         ObjectMapper mapper = new ObjectMapper();
@@ -79,7 +79,7 @@ class CoordinatorConcurrencyTest {
 
     @Test
     void correlatedNewAndParticipantResultsProduceCorrelatedFinal() throws Exception {
-        OrderRepository repository = new OrderRepository("jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        OrderRepository repository = TestDatabase.repository();
         @SuppressWarnings("unchecked") KafkaTemplate<String, String> template = mock(KafkaTemplate.class);
         when(template.send(anyString(), anyString(), anyString())).thenReturn(CompletableFuture.completedFuture(null));
         ObjectMapper mapper = new ObjectMapper();
@@ -100,7 +100,7 @@ class CoordinatorConcurrencyTest {
     @Test
     void finalEventsRetainImmediateAndAsyncFailures() throws Exception {
         for (String result : List.of("REJECT", "ACCEPT")) {
-            var repository = new OrderRepository("jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+            var repository = TestDatabase.repository();
             @SuppressWarnings("unchecked") KafkaTemplate<String, String> template = mock(KafkaTemplate.class);
             when(template.send(anyString(), anyString(), anyString()))
                     .thenThrow(new IllegalStateException("immediate"))
@@ -122,7 +122,7 @@ class CoordinatorConcurrencyTest {
 
     @Test
     void simultaneousResultsHaveOneTerminalDecision() throws Exception {
-        OrderRepository repository = new OrderRepository("jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        OrderRepository repository = TestDatabase.repository();
         @SuppressWarnings("unchecked") KafkaTemplate<String, String> template = mock(KafkaTemplate.class);
         when(template.send(anyString(), anyString(), anyString())).thenReturn(CompletableFuture.completedFuture(null));
         ObjectMapper mapper = new ObjectMapper();

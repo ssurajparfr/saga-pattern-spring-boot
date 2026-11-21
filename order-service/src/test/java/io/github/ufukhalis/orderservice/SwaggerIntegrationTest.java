@@ -19,8 +19,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "spring.kafka.listener.auto-startup=false", "spring.kafka.admin.auto-create=false",
-        "order.store.url=jdbc:h2:mem:swagger-test;DB_CLOSE_DELAY=-1"})
+        "spring.kafka.listener.auto-startup=false", "spring.kafka.admin.auto-create=false"})
 class SwaggerIntegrationTest {
     @LocalServerPort int port;
     @Autowired ObjectMapper mapper;

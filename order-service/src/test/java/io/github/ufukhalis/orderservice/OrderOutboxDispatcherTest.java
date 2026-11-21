@@ -4,11 +4,9 @@ import io.github.ufukhalis.orderservice.model.OrderDTO;
 import io.github.ufukhalis.orderservice.repository.OrderRepository;
 import io.github.ufukhalis.orderservice.service.OutboxDispatcher;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.springframework.kafka.core.KafkaTemplate;
 
 import java.math.BigDecimal;
-import java.nio.file.Path;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -17,9 +15,9 @@ import static org.mockito.Mockito.*;
 
 class OrderOutboxDispatcherTest {
     @Test
-    void retainsImmediateAndAsyncFailuresAndDeliversAfterReopen(@TempDir Path directory) {
-        String url = "jdbc:h2:file:" + directory.resolve("orders");
-        var repository = new OrderRepository(url);
+    void retainsImmediateAndAsyncFailuresAndDeliversAfterReopen() {
+                String schema = TestDatabase.schema();
+        var repository = TestDatabase.repository(schema);
         String id = UUID.randomUUID().toString();
         repository.createWithIntent(new OrderDTO(id, "1", "2", 1, new BigDecimal("1.00"),
                 "NEW", "order-service"), "order-topic", "{}");
@@ -47,7 +45,7 @@ class OrderOutboxDispatcherTest {
         verify(template, times(3)).send("order-topic", id, "{}");
         assertEquals(1, repository.pendingIntents().size());
 
-        var reopened = new OrderRepository(url);
+        var reopened = TestDatabase.repository(schema);
         when(template.send("order-topic", id, "{}")).thenReturn(CompletableFuture.completedFuture(null));
         new OutboxDispatcher(reopened, template).dispatch();
         assertTrue(reopened.pendingIntents().isEmpty());
@@ -55,7 +53,7 @@ class OrderOutboxDispatcherTest {
     }
     @Test
     void preservesOrderAcrossExhaustionAndLaterRecovery() {
-        var repository = new OrderRepository("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        var repository = TestDatabase.repository();
         String id = UUID.randomUUID().toString();
         var order = new OrderDTO(id, "1", "2", 1, new BigDecimal("1.00"), "NEW", "order-service");
         repository.createWithIntent(order, "order-topic", "NEW");

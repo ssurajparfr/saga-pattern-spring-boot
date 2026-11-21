@@ -19,7 +19,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class PriceMvcTest {
     @Test void priceEnvelopeAndPublishedNumbers() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
-        OrderRepository repo = new OrderRepository("jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        OrderRepository repo = TestDatabase.repository();
         KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
         when(kafka.send(anyString(), anyString(), anyString())).thenReturn(java.util.concurrent.CompletableFuture.completedFuture(null));
         MockMvc mvc = MockMvcBuilders.standaloneSetup(new OrderController(new OrderService(repo, kafka, mapper))).build();
