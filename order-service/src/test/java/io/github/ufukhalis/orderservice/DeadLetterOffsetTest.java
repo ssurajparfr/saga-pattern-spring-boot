@@ -22,7 +22,7 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-@SpringBootTest(properties = {"spring.kafka.bootstrap-servers=${spring.embedded.kafka.brokers}", "spring.kafka.listener.auto-startup=true", "spring.kafka.consumer.auto-offset-reset=earliest", "order.store.url=jdbc:h2:mem:offset-test;DB_CLOSE_DELAY=-1"})
+@SpringBootTest(properties = {"spring.kafka.bootstrap-servers=${spring.embedded.kafka.brokers}", "spring.kafka.listener.auto-startup=true", "spring.kafka.consumer.auto-offset-reset=earliest"})
 @EmbeddedKafka(partitions = 1, topics = {"order-result-topic"})
 class DeadLetterOffsetTest {
     @Autowired EmbeddedKafkaBroker broker;

@@ -6,11 +6,9 @@ import io.github.ufukhalis.orderservice.repository.OrderRepository;
 import io.github.ufukhalis.orderservice.service.OrderService;
 import io.github.ufukhalis.orderservice.service.OutboxDispatcher;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.springframework.kafka.core.KafkaTemplate;
 
 import java.math.BigDecimal;
-import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -19,9 +17,9 @@ import static org.mockito.Mockito.*;
 
 class OrderCreationOutboxTest {
     @Test
-    void creationRetainsFailedPublicationAndCanDeliverAfterReopen(@TempDir Path directory) throws Exception {
-        String url = "jdbc:h2:file:" + directory.resolve("orders");
-        var repository = new OrderRepository(url);
+    void creationRetainsFailedPublicationAndCanDeliverAfterReopen() throws Exception {
+        String schema = TestDatabase.schema();
+        var repository = TestDatabase.repository(schema);
         @SuppressWarnings("unchecked") KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
         when(kafka.send(anyString(), anyString(), anyString()))
                 .thenThrow(new IllegalStateException("immediate"))
@@ -36,14 +34,14 @@ class OrderCreationOutboxTest {
         assertEquals(intent.correlationId(), mapper.readTree(intent.payload()).get("orderId").asText());
         verify(kafka, timeout(5000).times(3)).send(anyString(), anyString(), anyString());
 
-        var reopened = new OrderRepository(url);
+        var reopened = TestDatabase.repository(schema);
         doReturn(CompletableFuture.completedFuture(null)).when(kafka).send(anyString(), anyString(), anyString());
         new OutboxDispatcher(reopened, kafka).dispatch();
         assertTrue(reopened.pendingIntents().isEmpty());
     }
     @Test
     void creationDoesNotWaitForBlockedDelivery() throws Exception {
-        var repository = new OrderRepository("jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        var repository = TestDatabase.repository();
         @SuppressWarnings("unchecked") KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
         var entered = new java.util.concurrent.CountDownLatch(1);
         var release = new java.util.concurrent.CountDownLatch(1);
@@ -67,7 +65,7 @@ class OrderCreationOutboxTest {
 
     @Test
     void failedPostCommitReadKeepsCreatedOrderAndIntent() {
-        var repository = spy(new OrderRepository("jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1"));
+        var repository = spy(TestDatabase.repository());
         doThrow(new IllegalStateException("private details")).doCallRealMethod().when(repository).pendingBatch(anyLong(), anyInt());
         @SuppressWarnings("unchecked") KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
         var service = new OrderService(repository, kafka, new ObjectMapper());

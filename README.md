@@ -17,7 +17,7 @@ So, basically, a user can add a product and then try to purchase it if everythin
 
 In this manner, we have 3 microservices -> `order-service`, `payment-service` and `inventory-service`.
 
-Each service owns a separate file-backed H2 database for its local state. The demo uses synthetic data only; it is not intended for real payment or customer data.
+Order-service uses PostgreSQL; inventory and payment each own a separate file-backed H2 database. The demo uses synthetic data only; it is not intended for real payment or customer data.
 
 ### Flow
 
@@ -63,8 +63,7 @@ service's `application.properties`), overridable with
 `SPRING_KAFKA_BOOTSTRAP_SERVERS`. Provide that connectivity yourself — e.g.
 port-forward to your Strimzi broker and map the broker's advertised Kubernetes
 hostname in `/etc/hosts`. No Kafka or ZooKeeper broker is started by this
-project, and Docker, Docker Compose, Kind image builds, and application
-deployment to Kubernetes are not used.
+project. Docker (or another Testcontainers-compatible runtime) is needed for order tests; application deployment to Kubernetes is not provided.
 
 Start each service from its own directory:
 
@@ -74,14 +73,27 @@ Start each service from its own directory:
 
 ### Storage and restart
 
-Run each service from its own directory so its default relative database path is
-stable across restarts. The independent JDBC URLs can be overridden with
-`ORDER_STORE_URL` (default `jdbc:h2:file:./data/orders`),
-`INVENTORY_STORE_URL` (default `jdbc:h2:file:./data/inventory`), and
-`PAYMENT_STORE_URL` (default `jdbc:h2:file:./data/payment`). Use separate files
-for each service. On a fresh store inventory seeds products 0–9 with 100 units
-and payment seeds users 0–9 with 100.00; restarts do not overwrite existing rows.
-Stop and restart each service with the same URL to retain its local state.
+Provision an empty PostgreSQL 17 database and a user with permission to create
+and alter tables in its schema. Supply connection details to order-service via
+environment variables; do not commit credentials. For example, set
+`ORDER_DB_URL` to `jdbc:postgresql://localhost:5432/orders`, and supply your
+own `ORDER_DB_USER` and `ORDER_DB_PASSWORD` through your environment. Flyway
+applies the versioned schema on first startup and leaves existing rows intact on
+subsequent starts. Restart against the same database to retain orders and pending
+publication intent. Existing H2 order data is not migrated. Run **one**
+order-service instance only; multi-instance coordination is not supported.
+
+Inventory and payment remain on independent H2 files. Run each from its own
+directory, using `INVENTORY_STORE_URL` (default `jdbc:h2:file:./data/inventory`)
+and `PAYMENT_STORE_URL` (default `jdbc:h2:file:./data/payment`) as needed. On a
+fresh store inventory seeds products 0–9 with 100 units and payment seeds users
+0–9 with 100.00; restarts do not overwrite rows. Keep each URL and working
+directory stable across restarts.
+
+Order tests require a working Testcontainers-compatible container runtime and
+access to the PostgreSQL 17 image. They run against a real PostgreSQL container
+and do not skip if the runtime is missing. The suites use embedded or mocked
+Kafka; no external broker is required for tests.
 
 ### Publication and failure visibility
 

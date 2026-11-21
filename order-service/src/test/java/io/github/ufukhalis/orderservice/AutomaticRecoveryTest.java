@@ -5,14 +5,12 @@ import io.github.ufukhalis.orderservice.model.OrderDTO;
 import io.github.ufukhalis.orderservice.repository.OrderRepository;
 import io.github.ufukhalis.orderservice.service.OrderService;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 import java.math.BigDecimal;
-import java.nio.file.Path;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -28,9 +26,9 @@ class AutomaticRecoveryTest {
     static class Scheduling { }
 
     @Test
-    void restartSchedulesRetainedIntent(@TempDir Path directory) throws Exception {
-        String url = "jdbc:h2:file:" + directory.resolve("orders");
-        var before = new OrderRepository(url);
+    void restartSchedulesRetainedIntent() throws Exception {
+        String schema = TestDatabase.schema();
+        var before = TestDatabase.repository(schema);
         String id = UUID.randomUUID().toString();
         before.createWithIntent(new OrderDTO(id, "1", "2", 1, new BigDecimal("1.00"),
                 "NEW", "order-service"), "order-topic", "{}");
@@ -40,7 +38,7 @@ class AutomaticRecoveryTest {
             sent.countDown();
             return CompletableFuture.completedFuture(null);
         });
-        var reopened = new OrderRepository(url);
+        var reopened = TestDatabase.repository(schema);
         try (var context = new AnnotationConfigApplicationContext()) {
             context.register(Scheduling.class);
             context.registerBean(OrderService.class, () -> new OrderService(reopened, template, new ObjectMapper()));

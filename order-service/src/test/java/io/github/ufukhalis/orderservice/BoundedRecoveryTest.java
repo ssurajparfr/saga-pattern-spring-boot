@@ -5,7 +5,6 @@ import io.github.ufukhalis.orderservice.service.OutboxDispatcher;
 import org.junit.jupiter.api.Test;
 import org.springframework.kafka.core.KafkaTemplate;
 
-import java.sql.DriverManager;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -15,16 +14,11 @@ import static org.mockito.Mockito.*;
 
 class BoundedRecoveryTest {
     @Test void boundedCyclesRotatePastFailuresAndPreservePerOrderSequence() throws Exception {
-        String url = "jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1";
-        var repository = new OrderRepository(url);
-        try (var connection = DriverManager.getConnection(url, "sa", "");
-             var insert = connection.prepareStatement("INSERT INTO outbox (correlation_id,destination,message_key,payload) VALUES (?,?,?,?)")) {
-            for (int i = 0; i < 102; i++) {
-                String id = i == 101 ? "id-0" : "id-" + i;
-                insert.setString(1, id); insert.setString(2, "topic");
-                insert.setString(3, id); insert.setString(4, "payload-" + i);
-                insert.executeUpdate();
-            }
+        var repository = TestDatabase.repository();
+        for (int i = 0; i < 102; i++) {
+            String id = i == 101 ? "id-0" : "id-" + i;
+            repository.saveWithIntent(new io.github.ufukhalis.orderservice.model.OrderDTO(id, "u", "p", 1,
+                    new java.math.BigDecimal("1.00"), "NEW", "order-service"), "topic", "payload-" + i);
         }
         @SuppressWarnings("unchecked") KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
         when(kafka.send(anyString(), anyString(), anyString())).thenReturn(CompletableFuture.completedFuture(null));
@@ -45,11 +39,9 @@ class BoundedRecoveryTest {
         ordered.verify(kafka).send("topic", "id-0", "payload-101");
     }
     @Test void coordinatorDoesNotWaitBehindSlowRecovery() throws Exception {
-        String url = "jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1";
-        var repository = new OrderRepository(url);
-        try (var connection = DriverManager.getConnection(url, "sa", ""); var statement = connection.createStatement()) {
-            statement.execute("INSERT INTO outbox (correlation_id,destination,message_key,payload) VALUES ('backlog','topic','backlog','payload')");
-        }
+        var repository = TestDatabase.repository();
+        repository.createWithIntent(new io.github.ufukhalis.orderservice.model.OrderDTO("backlog", "u", "p", 1,
+                new java.math.BigDecimal("1.00"), "NEW", "order-service"), "topic", "payload");
         @SuppressWarnings("unchecked") KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
         var entered = new java.util.concurrent.CountDownLatch(1);
         var release = new java.util.concurrent.CountDownLatch(1);
