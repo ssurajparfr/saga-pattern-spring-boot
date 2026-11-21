@@ -22,8 +22,12 @@ final class TestDatabase {
         return "test_" + UUID.randomUUID().toString().replace("-", "");
     }
 
+    static String url(String schema) { return POSTGRES.getJdbcUrl() + "&currentSchema=" + schema; }
+    static String username() { return POSTGRES.getUsername(); }
+    static String password() { return POSTGRES.getPassword(); }
+
     static OrderRepository repository(String schema) {
-        var source = new DriverManagerDataSource(POSTGRES.getJdbcUrl() + "&currentSchema=" + schema,
+        var source = new DriverManagerDataSource(url(schema),
                 POSTGRES.getUsername(), POSTGRES.getPassword());
         Flyway.configure().dataSource(source).schemas(schema).load().migrate();
         return new OrderRepository(new JdbcTemplate(source), new TransactionTemplate(new DataSourceTransactionManager(source)));
