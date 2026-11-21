@@ -17,10 +17,10 @@ class ListenerFailureTest {
         @SuppressWarnings("unchecked") KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
         when(kafka.send(anyString(), anyString(), anyString())).thenReturn(CompletableFuture.completedFuture(null));
         var repository = mock(OrderRepository.class);
-        when(repository.findById(ID)).thenThrow(new IllegalStateException("secret"));
+        when(repository.recordResponse(any(), any())).thenThrow(new IllegalStateException("secret"));
         var consumer = new KafkaConsumer(kafka, repository, new ObjectMapper());
         consumer.onOrderResultEventReceived(EVENT);
-        verify(repository, times(3)).findById(ID);
+        verify(repository, times(3)).recordResponse(any(), any());
         verify(kafka).send(eq("order-dead-letter-topic"), eq(ID), contains("processing-exhausted"));
         clearInvocations(repository, kafka);
         consumer.onOrderResultEventReceived(EVENT.replace(ID, "unsafe-secret"));
