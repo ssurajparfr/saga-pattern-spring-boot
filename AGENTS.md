@@ -31,6 +31,9 @@ The suites use embedded Kafka for listener-offset tests. The order suite also
 characterizes the real coordinator with simulated participant events; that test
 does not exercise real participant reservations. No external broker is required.
 
+The order suite requires a working Testcontainers-compatible container runtime
+and access to the PostgreSQL 17 image; it does not silently skip without them.
+
 These three commands are the registered factory `test_commands` for the
 `saga` alias and run on every review round. They require no running Kafka
 (test wiring should remain self-contained and deterministic).
@@ -51,14 +54,22 @@ or invalid-price events without state changes or result publication.
 
 ## Local storage and restart
 
-Each service owns a separate H2 file. Run `./mvnw spring-boot:run` in each
-service directory with Kafka available as described in README.md. The default
-URLs are `jdbc:h2:file:./data/orders`, `jdbc:h2:file:./data/inventory`, and
-`jdbc:h2:file:./data/payment`, respectively; override them with
-`ORDER_STORE_URL`, `INVENTORY_STORE_URL`, and `PAYMENT_STORE_URL`. Keep the
-same URL and working directory on restart. Fresh inventory stores seed products
-0–9 with 100 units; fresh payment stores seed users 0–9 with 100.00. Existing
-rows are not reset. The independent test commands above use isolated stores.
+Provision an empty PostgreSQL 17 database for order-service and a user allowed
+to create and alter schema tables. Set `ORDER_DB_URL` (for example,
+`jdbc:postgresql://localhost:5432/orders`), `ORDER_DB_USER`, and
+`ORDER_DB_PASSWORD` externally; do not commit credentials. Flyway applies the
+versioned fresh schema, and restarting against the same database retains orders
+and pending intents without resetting rows. Old H2 order data is not migrated.
+Run only one order instance; multi-instance coordination is not supported.
+
+Inventory and payment retain separate H2 files. Run `./mvnw spring-boot:run`
+in each service directory with Kafka available as described in README.md. Their
+default URLs are `jdbc:h2:file:./data/inventory` and `jdbc:h2:file:./data/payment`;
+override with `INVENTORY_STORE_URL` and `PAYMENT_STORE_URL`, respectively. Keep
+the same URL and working directory on restart. Fresh inventory stores seed
+products 0–9 with 100 units; fresh payment stores seed users 0–9 with 100.00.
+Existing rows are not reset. Order tests require a working container runtime and
+PostgreSQL 17 image access; the independent suites use isolated stores.
 
 Publication intent is stored in the same local transaction as each initial,
 participant-result, or coordinator-final event transition. Each dispatcher runs
