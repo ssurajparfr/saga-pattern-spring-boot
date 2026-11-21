@@ -1,7 +1,7 @@
 package io.github.ufukhalis.paymentservice.consumer;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.core.JsonToken;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.core.JsonToken;
 import io.github.ufukhalis.paymentservice.CorrelationId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,9 +27,9 @@ public class DeadLetterHandler {
 
     public String correlation(String message) {
         String candidate = null;
-        try (var parser = mapper.getFactory().createParser(message)) {
+        try (var parser = mapper.tokenStreamFactory().createParser(message)) {
             if (parser.nextToken() == JsonToken.START_OBJECT) {
-                while (parser.nextToken() == JsonToken.FIELD_NAME) {
+                while (parser.nextToken() == JsonToken.PROPERTY_NAME) {
                     String name = parser.currentName();
                     JsonToken value = parser.nextToken();
                     if ("orderId".equals(name) && value == JsonToken.VALUE_STRING

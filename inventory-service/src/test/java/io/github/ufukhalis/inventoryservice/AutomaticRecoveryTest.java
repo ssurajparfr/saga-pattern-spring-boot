@@ -1,6 +1,6 @@
 package io.github.ufukhalis.inventoryservice;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.github.ufukhalis.inventoryservice.repository.InventoryRepository;
 import io.github.ufukhalis.inventoryservice.service.InventoryService;
 import org.junit.jupiter.api.Test;

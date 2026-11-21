@@ -1,9 +1,9 @@
 package io.github.ufukhalis.inventoryservice.consumer;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.github.ufukhalis.inventoryservice.CorrelationId;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonToken;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
 import io.github.ufukhalis.inventoryservice.model.PriceRules;
 import java.util.HashSet;
 import java.util.Set;
@@ -53,12 +53,12 @@ public class KafkaConsumer {
 
     private OrderDTO parse(String message) {
         OrderDTO order;
-        try (JsonParser parser = objectMapper.getFactory().createParser(message)) {
+        try (JsonParser parser = objectMapper.tokenStreamFactory().createParser(message)) {
             if (parser.nextToken() != JsonToken.START_OBJECT) throw new IOException("Expected object");
             Set<String> fields = new HashSet<>();
             boolean invalid = false;
             while (parser.nextToken() != JsonToken.END_OBJECT) {
-                if (parser.currentToken() != JsonToken.FIELD_NAME) throw new IOException("Expected field");
+                if (parser.currentToken() != JsonToken.PROPERTY_NAME) throw new IOException("Expected field");
                 String name = parser.currentName();
                 JsonToken token = parser.nextToken();
                 if (token == null) throw new IOException("Incomplete JSON");

@@ -1,6 +1,6 @@
 package io.github.ufukhalis.inventoryservice;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.github.ufukhalis.inventoryservice.consumer.KafkaConsumer;
 import io.github.ufukhalis.inventoryservice.consumer.DeadLetterHandler;
 import io.github.ufukhalis.inventoryservice.service.InventoryService;
@@ -26,7 +26,7 @@ class ConsumerValidationTest {
         for (String field : new String[]{"orderId", "userId", "productId", "productCount", "productPrice", "orderStatus", "sourceService"}) {
             try {
                 var mapper = new ObjectMapper();
-                var object = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(valid);
+                var object = (tools.jackson.databind.node.ObjectNode) mapper.readTree(valid);
                 object.remove(field);
                 consumer.onOrderEventReceived(mapper.writeValueAsString(object));
                 object.putNull(field);
@@ -40,7 +40,7 @@ class ConsumerValidationTest {
             try {
                 var mapper = new ObjectMapper();
                 for (String value : new String[]{"1", "true", "{}", "[]"}) {
-                    var object = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(valid);
+                    var object = (tools.jackson.databind.node.ObjectNode) mapper.readTree(valid);
                     object.set(field, mapper.readTree(value));
                     consumer.onOrderEventReceived(mapper.writeValueAsString(object));
                 }

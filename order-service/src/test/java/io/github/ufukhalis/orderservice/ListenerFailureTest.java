@@ -1,6 +1,6 @@
 package io.github.ufukhalis.orderservice;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.github.ufukhalis.orderservice.consumer.KafkaConsumer;
 import io.github.ufukhalis.orderservice.repository.OrderRepository;
 import org.junit.jupiter.api.Test;

@@ -1,6 +1,6 @@
 package io.github.ufukhalis.paymentservice;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.github.ufukhalis.paymentservice.repository.PaymentRepository;
 import io.github.ufukhalis.paymentservice.service.PaymentService;
 import org.junit.jupiter.api.Test;

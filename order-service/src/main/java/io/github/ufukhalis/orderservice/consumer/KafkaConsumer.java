@@ -1,9 +1,9 @@
 package io.github.ufukhalis.orderservice.consumer;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.github.ufukhalis.orderservice.CorrelationId;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonToken;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
 import io.github.ufukhalis.orderservice.model.OrderDTO;
 import io.github.ufukhalis.orderservice.model.PriceRules;
 import io.github.ufukhalis.orderservice.repository.OrderRepository;
@@ -15,7 +15,6 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
-import java.io.IOException;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -108,11 +107,11 @@ public class KafkaConsumer {
     }
 
     private OrderDTO fromJson(String message) {
-        try (JsonParser parser = objectMapper.getFactory().createParser(message)) {
+        try (JsonParser parser = objectMapper.tokenStreamFactory().createParser(message)) {
             if (parser.nextToken() != JsonToken.START_OBJECT) return null;
             Set<String> fields = new HashSet<>();
             while (parser.nextToken() != JsonToken.END_OBJECT) {
-                if (parser.currentToken() != JsonToken.FIELD_NAME) return null;
+                if (parser.currentToken() != JsonToken.PROPERTY_NAME) return null;
                 String name = parser.currentName();
                 JsonToken token = parser.nextToken();
                 if (token == null) return null;
@@ -134,7 +133,7 @@ public class KafkaConsumer {
                     || order.getProductId().isBlank() || order.getOrderStatus().isBlank()
                     || order.getSourceService().isBlank()) return null;
             return order;
-        } catch (IOException | RuntimeException e) {
+        } catch (RuntimeException e) {
             return null;
         }
     }
@@ -142,7 +141,7 @@ public class KafkaConsumer {
     private String toJson(OrderDTO order) {
         try {
             return objectMapper.writeValueAsString(order);
-        } catch (IOException e) {
+        } catch (tools.jackson.core.JacksonException e) {
             throw new IllegalStateException("Could not serialize order " + order.getOrderId(), e);
         }
     }

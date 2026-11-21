@@ -1,6 +1,6 @@
 package io.github.ufukhalis.inventoryservice;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.github.ufukhalis.inventoryservice.consumer.DeadLetterHandler;
 import io.github.ufukhalis.inventoryservice.consumer.KafkaConsumer;
 import io.github.ufukhalis.inventoryservice.service.InventoryService;

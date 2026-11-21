@@ -1,6 +1,6 @@
 package io.github.ufukhalis.paymentservice;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.github.ufukhalis.paymentservice.consumer.DeadLetterHandler;
 import io.github.ufukhalis.paymentservice.consumer.KafkaConsumer;
 import io.github.ufukhalis.paymentservice.service.PaymentService;
