@@ -1,5 +1,9 @@
 # Runtime dependency assessment
 
+Historical assessment of the earlier Boot 3 baseline and its immediate change;
+this is not current dependency inventory or review security evidence. References
+to the "current tree" below refer to the tree at the time of that assessment.
+
 Baseline commit: `551b1a190bd0060bf262939d5ee46d70e6555792`; assessed 2026-11-19. The factory security collector resolved Maven compile/runtime transitives and queried OSV; test, provided and build-plugin dependencies were excluded. A clean policy result does not mean no vulnerabilities: all listed baseline findings were covered by the existing hub allowlist. Package presence is not proof an affected code path is reachable. Scanner coverage is not proof of absence of unknown vulnerabilities.
 
 ## Selected advisory and change

@@ -1,7 +1,7 @@
 # Saga Pattern Implementation using Spring Boot and Kafka
 
-See [the runtime dependency assessment](DEPENDENCY-ASSESSMENT.md) for the
-dependency advisory update, its evidence, and outstanding findings.
+See [the historical runtime dependency assessment](DEPENDENCY-ASSESSMENT.md)
+for the earlier baseline, not current security evidence.
 
 ---
 
@@ -36,7 +36,7 @@ We can define the flow of the request like below(A sequence diagram would be bet
 
 ### Run locally against Strimzi Kafka
 
-The services are Java 21 / Spring Boot 3.5 applications. Build and test each
+The services are Java 21 / Spring Boot 4.1.2 applications. Build and test each
 service independently (there is no root POM):
 
 ```sh
@@ -44,6 +44,19 @@ cd inventory-service && ./mvnw -q test
 cd order-service && ./mvnw -q test
 cd payment-service && ./mvnw -q test
 ```
+
+Run each command from the repository root. Each service resolves Spring Boot
+4.1.2 and Spring Framework 7.0.10 (including `spring-webmvc`), as measured by
+running the following in each service directory:
+
+```sh
+./mvnw -B -ntp org.apache.maven.plugins:maven-dependency-plugin:3.8.1:tree -Dscope=runtime
+```
+
+Versions are managed by the Boot parent; order uses springdoc 3.0.2 for Swagger.
+The generated API documentation is at http://localhost:8081/v3/api-docs.
+Resolved versions alone do not establish an advisory outcome; use fresh
+independent security evidence for that assessment.
 
 The services connect to a Kafka broker at `kafka-host:31090` (see each
 service's `application.properties`), overridable with

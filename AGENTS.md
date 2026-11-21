@@ -14,6 +14,9 @@ There is **no root POM** — each service is built and tested independently.
 Each service has its own Maven wrapper (`mvnw`); Java 21 is the default JDK
 on this machine.
 
+All three services use Spring Boot 4.1.2 and resolve Spring Framework 7.0.10;
+see README.md for the reproducible runtime dependency-tree command.
+
 ## Build & test
 
 Run from the repository root:
