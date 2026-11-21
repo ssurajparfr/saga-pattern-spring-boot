@@ -18,6 +18,33 @@ import static org.mockito.Mockito.*;
 
 class OrderOutboxDispatcherTest {
     @Test
+    void acknowledgementRecordingFailureRecoversWithoutOvertaking() {
+        String schema = TestDatabase.schema();
+        var repository = spy(TestDatabase.repository(schema));
+        var order = new OrderDTO("one", "1", "2", 1, new BigDecimal("1.00"), "NEW", "order-service");
+        repository.createWithIntent(order, "order-topic", "initial");
+        order.setOrderStatus("REJECT");
+        order.setSourceService("payment-service");
+        repository.recordResponse(order, ignored -> "final");
+        doThrow(new IllegalStateException("injected acknowledgement failure"))
+                .doCallRealMethod().when(repository).removeIntent(anyLong());
+        @SuppressWarnings("unchecked") KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
+        when(kafka.send(anyString(), anyString(), anyString())).thenReturn(CompletableFuture.completedFuture(null));
+
+        new OutboxDispatcher(repository, kafka).dispatch();
+        verify(kafka).send("order-topic", "one", "initial");
+        verify(kafka, never()).send("order-topic", "one", "final");
+        assertEquals(2, repository.pendingIntents().size());
+
+        var recovered = new OutboxDispatcher(TestDatabase.repository(schema), kafka);
+        recovered.dispatch();
+        verify(kafka, times(2)).send("order-topic", "one", "initial");
+        verify(kafka, never()).send("order-topic", "one", "final");
+        recovered.dispatch();
+        verify(kafka).send("order-topic", "one", "final");
+        assertTrue(repository.pendingIntents().isEmpty());
+    }
+    @Test
     void competingInstancesDoNotOvertakeUnacknowledgedIntent() throws Exception {
         String schema = TestDatabase.schema();
         var first = TestDatabase.repository(schema);
